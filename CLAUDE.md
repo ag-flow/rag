@@ -207,6 +207,7 @@ backend/
     api/              routers FastAPI (admin, workspace REST, MCP)
     auth/ secrets/    OIDC, compte local, clefs API ; résolution Harpocrate
     db/               asyncpg, migrations des bases de workspace
+    extraction/       plugins d'extraction (contrat, registre à liste blanche)
     indexer/ rerank/  chunking, embeddings, reranking
     services/         logique métier
     sync/             worker de jobs, sources git

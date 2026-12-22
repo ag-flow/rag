@@ -17,6 +17,7 @@ from rag.api.admin_chunking_preview import build_chunking_preview_router
 from rag.api.admin_chunking_strategies import build_chunking_strategies_router
 from rag.api.admin_endpoint_sharing import router as admin_endpoint_sharing_router
 from rag.api.admin_events_producer import build_events_producer_router
+from rag.api.admin_extraction import router as admin_extraction_router
 from rag.api.admin_git_credentials import router as admin_git_credentials_router
 from rag.api.admin_git_credentials import router_global as admin_git_creds_global_router
 from rag.api.admin_harpocrate_connect import router as admin_harpocrate_connect_router
@@ -67,6 +68,7 @@ from rag.config import Settings
 from rag.db.migrations import run_migrations
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.workspace_migrations import apply_pending_for_all_workspaces
+from rag.extraction.registry import load_registry
 from rag.logging_setup import setup_logging
 from rag.secrets.client_provider import HarpocrateClientProvider
 from rag.secrets.resolver import SecretResolver
@@ -146,6 +148,7 @@ def build_app(
         app.state.version = version
         app.state.git_sha = git_sha or os.environ.get("GIT_SHA", "unknown")
         app.state.environment = settings.environment
+        app.state.extractors = load_registry()
 
         registry = WorkspacePoolRegistry(
             config_dsn=str(settings.database_url),
@@ -352,6 +355,7 @@ def build_app(
     app.include_router(build_events_producer_router())
     app.include_router(build_chunking_strategies_router())
     app.include_router(build_chunking_preview_router())
+    app.include_router(admin_extraction_router)
     app.include_router(build_auth_router())
     app.include_router(build_auth_methods_router())
     app.include_router(build_me_api_keys_router())
