@@ -44,7 +44,7 @@ class ResolvedExtraction:
 async def resolve_strategy_id(
     conn: asyncpg.Connection,
     *,
-    workspace_id: UUID,
+    workspace_id: UUID | None,
     extension: str,
     strategy_slug: str | None = None,
 ) -> tuple[UUID, Origin]:

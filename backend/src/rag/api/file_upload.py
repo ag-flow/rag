@@ -9,7 +9,7 @@ from uuid import UUID
 import structlog
 from fastapi import HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.datastructures import UploadFile
 from starlette.types import Message
 
@@ -52,7 +52,7 @@ def to_http_error(exc: err.ExtractionError) -> HTTPException:
     return HTTPException(code, {"error": exc.code, "message": str(exc)})
 
 
-async def read_upload[T: FileOptions](
+async def read_upload[T: BaseModel](
     request: Request, options_model: type[T], *, max_file_bytes: int
 ) -> tuple[T, UploadedFile]:
     """Lit le formulaire en coupant dès que la limite est franchie.
@@ -138,13 +138,13 @@ def _limit_body(request: Request, max_file_bytes: int) -> Request:
     return Request(request.scope, receive)
 
 
-def multipart_openapi(options_model: type[FileOptions]) -> dict[str, Any]:
+def multipart_openapi(options_model: type[BaseModel]) -> dict[str, Any]:
     """Corps multipart déclaré à la main, puisque FastAPI ne le lit pas lui-même."""
     schema = options_model.model_json_schema()
     schema["properties"][_FILE_FIELD] = {
         "type": "string",
         "contentMediaType": "application/octet-stream",
-        "description": "Fichier à indexer (.docx, .pptx, .pdf, .png, .jpg, .jpeg par défaut).",
+        "description": "Fichier (.docx, .pptx, .pdf, .png, .jpg, .jpeg par défaut).",
     }
     schema["required"] = [*schema.get("required", []), _FILE_FIELD]
     return {

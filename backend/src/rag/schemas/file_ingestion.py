@@ -1,8 +1,30 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from rag.schemas.workspace import _PATH_MAX_LEN, _WS_NAME_MAX, _validate_source_url
+
+
+def _empty_is_none(v: object) -> object:
+    if isinstance(v, str) and "\x00" in v:
+        raise ValueError("caractère NUL interdit")  # PostgreSQL le refuserait
+    # Un formulaire HTML envoie "" pour un champ laissé vide.
+    return None if v == "" else v
+
+
+OptionalText = Annotated[str | None, BeforeValidator(_empty_is_none)]
+
+
+class ExtractionTrialOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    extractor_strategy: OptionalText = Field(
+        default=None,
+        max_length=140,
+        description="Slug de la stratégie à essayer. Absent : celle qui s'appliquerait.",
+    )
 
 
 class FileOptions(BaseModel):
@@ -10,39 +32,29 @@ class FileOptions(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    path: str | None = Field(
+    path: OptionalText = Field(
         default=None,
         max_length=_PATH_MAX_LEN,
         description="Chemin du document dans le workspace. Absent : le nom du fichier.",
     )
-    title: str | None = Field(default=None, max_length=512)
-    extractor_strategy: str | None = Field(
+    title: OptionalText = Field(default=None, max_length=512)
+    extractor_strategy: OptionalText = Field(
         default=None,
         max_length=140,
         description="Slug d'une stratégie d'extraction (`extract.…`). Absent : association "
         "de l'extension dans le workspace, sinon association globale.",
     )
-    chunking_strategy: str | None = Field(
+    chunking_strategy: OptionalText = Field(
         default=None,
         max_length=128,
         description="Slug d'une stratégie de chunking. Absent : résolution habituelle.",
     )
-    source_url: str | None = Field(
+    source_url: OptionalText = Field(
         default=None, description="URL de consultation de l'original (http ou https)."
     )
     force: bool = Field(
         default=False, description="Réindexe même si le texte extrait est inchangé."
     )
-
-    @field_validator(
-        "path", "title", "extractor_strategy", "chunking_strategy", "source_url", mode="before"
-    )
-    @classmethod
-    def _empty_is_none(cls, v: object) -> object:
-        if isinstance(v, str) and "\x00" in v:
-            raise ValueError("caractère NUL interdit")  # PostgreSQL le refuserait
-        # Un formulaire HTML envoie "" pour un champ laissé vide.
-        return None if v == "" else v
 
     @field_validator("source_url")
     @classmethod

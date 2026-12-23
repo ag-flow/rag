@@ -27,7 +27,7 @@ async def db_disabled_extractors(conn: asyncpg.Connection) -> frozenset[str]:
 
 
 async def list_extractors(
-    conn: asyncpg.Connection, registry: ExtractorRegistry
+    conn: asyncpg.Connection, registry: ExtractorRegistry, *, upload_max_bytes: int
 ) -> ExtractorCatalogOut:
     disabled = await db_disabled_extractors(conn)
     return ExtractorCatalogOut(
@@ -38,6 +38,7 @@ async def list_extractors(
         unavailable_modules=[
             UnavailableModuleOut(module=u.module, reason=u.reason) for u in registry.unavailable
         ],
+        upload_max_bytes=upload_max_bytes,
     )
 
 

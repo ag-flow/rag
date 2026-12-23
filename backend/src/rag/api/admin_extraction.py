@@ -8,21 +8,36 @@ from uuid import UUID
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
+from rag.api.file_upload import (
+    UPLOAD_ERRORS,
+    multipart_openapi,
+    read_upload,
+    to_http_error,
+)
 from rag.api.workspace_access import require_owned_workspace_id
 from rag.auth.bearer import require_master_key_or_authenticated_admin
+from rag.auth.owner import get_current_owner_id
 from rag.extraction import errors as err
 from rag.extraction.registry import ExtractorRegistry
 from rag.schemas.extraction import (
     ExtensionBindingOut,
     ExtensionBindingSpec,
+    ExtractionFailureOut,
     ExtractionStrategyCreate,
     ExtractionStrategyOut,
     ExtractionStrategyPatch,
+    ExtractionTrialOut,
     ExtractorCatalogOut,
     ExtractorOut,
     ExtractorPatch,
 )
-from rag.services import extraction_bindings, extraction_catalog, extraction_strategies
+from rag.schemas.file_ingestion import ExtractionTrialOptions
+from rag.services import (
+    extraction_bindings,
+    extraction_catalog,
+    extraction_strategies,
+    extraction_trial,
+)
 
 router = APIRouter(
     prefix="/api/admin/extraction",
@@ -76,7 +91,9 @@ WorkspaceScope = Annotated[UUID | None, Depends(_scope)]
 @router.get("/extractors", response_model=ExtractorCatalogOut)
 async def list_extractors(request: Request) -> ExtractorCatalogOut:
     async with _connection(request) as conn:
-        return await extraction_catalog.list_extractors(conn, _registry(request))
+        return await extraction_catalog.list_extractors(
+            conn, _registry(request), upload_max_bytes=request.app.state.upload_max_bytes
+        )
 
 
 @router.patch("/extractors/{slug}", response_model=ExtractorOut)
@@ -177,3 +194,44 @@ async def delete_extension_binding(
             conn, workspace_id=workspace_id, extension=extension
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/test",
+    response_model=ExtractionTrialOut,
+    summary="Essayer l'extraction d'un fichier",
+    description="Extrait le fichier avec la stratégie demandée, ou celle qui s'appliquerait, "
+    "et rend le Markdown obtenu. Rien n'est enregistré ni indexé.",
+    openapi_extra=multipart_openapi(ExtractionTrialOptions),
+    responses=UPLOAD_ERRORS,
+)
+async def try_extraction(request: Request, workspace_id: WorkspaceScope) -> ExtractionTrialOut:
+    options, uploaded = await read_upload(
+        request, ExtractionTrialOptions, max_file_bytes=request.app.state.upload_max_bytes
+    )
+    try:
+        return await extraction_trial.try_extraction(
+            request.app.state.pools.config_pool,
+            request.app.state.file_extraction,
+            workspace_id=workspace_id,
+            file_name=uploaded.name,
+            content=uploaded.content,
+            strategy_slug=options.extractor_strategy,
+        )
+    except err.ExtractionError as exc:
+        raise to_http_error(exc) from exc
+
+
+@router.get(
+    "/failures",
+    response_model=list[ExtractionFailureOut],
+    summary="Dernières extractions en échec",
+)
+async def list_failures(
+    request: Request, workspace_id: WorkspaceScope
+) -> list[ExtractionFailureOut]:
+    return await extraction_trial.list_recent_failures(
+        request.app.state.pools.config_pool,
+        owner_id=get_current_owner_id(request),
+        workspace_id=workspace_id,
+    )

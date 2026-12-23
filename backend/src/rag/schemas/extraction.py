@@ -30,6 +30,7 @@ class UnavailableModuleOut(BaseModel):
 class ExtractorCatalogOut(BaseModel):
     extractors: list[ExtractorOut]
     unavailable_modules: list[UnavailableModuleOut]
+    upload_max_bytes: int
 
 
 class ExtractorPatch(BaseModel):
@@ -69,6 +70,26 @@ class ExtractionStrategyOut(BaseModel):
     used_by_extensions: int
     created_at: datetime
     updated_at: datetime
+
+
+class ExtractionTrialOut(BaseModel):
+    """`strategy_origin` : demandée, ou issue de l'association workspace/globale."""
+
+    strategy_slug: str
+    strategy_origin: Literal["explicit", "workspace", "global"]
+    duration_ms: int
+    report: dict[str, Any]
+    markdown: str
+    truncated: bool
+
+
+class ExtractionFailureOut(BaseModel):
+    job_id: UUID
+    workspace_name: str
+    path: str
+    finished_at: datetime | None
+    error: str
+    message: str
 
 
 class ExtensionBindingSpec(BaseModel):
