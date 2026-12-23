@@ -46,11 +46,46 @@ async def resolve_job_document(
     return await _extract_file(pool, job, extraction)
 
 
-async def db_purge_payload(pool: asyncpg.Pool, job: JobToProcess) -> None:
-    if job.triggered_by == JOB_TRIGGER:
-        await pool.execute("DELETE FROM file_job_payloads WHERE job_id=$1", job.job_id)
-    else:
-        await pool.execute("DELETE FROM push_job_payloads WHERE job_id=$1", job.job_id)
+async def settle_payload(
+    pool: asyncpg.Pool, job: JobToProcess, document: DocumentPayload | None, *, failed: bool
+) -> None:
+    """Range le contenu d'un job terminé.
+
+    En échec, le texte est gardé : c'est la seule copie de la dernière version,
+    sans elle le document ne pourrait plus être réindexé. Un fichier n'est gardé
+    que sous forme de texte extrait. Au plus une version en échec par chemin."""
+    async with pool.acquire() as conn, conn.transaction():
+        if failed and document is not None and document.content is not None:
+            await conn.execute(
+                "INSERT INTO push_job_payloads "
+                "(job_id, path, content, title, strategy_id, force, source_url) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (job_id) DO NOTHING",
+                job.job_id,
+                document.path,
+                document.content,
+                document.title,
+                document.strategy_id,
+                document.force,
+                document.source_url,
+            )
+        else:
+            await conn.execute("DELETE FROM push_job_payloads WHERE job_id=$1", job.job_id)
+        await conn.execute("DELETE FROM file_job_payloads WHERE job_id=$1", job.job_id)
+        if document is not None:
+            await purge_failed_payloads(conn, job, document.path)
+
+
+async def purge_failed_payloads(
+    conn: asyncpg.Connection | asyncpg.Pool, job: JobToProcess, path: str
+) -> None:
+    """Retire les contenus en échec de `path` que ce job rend caducs."""
+    await conn.execute(
+        "DELETE FROM push_job_payloads p USING index_jobs old, index_jobs cur "
+        "WHERE cur.id = $1 AND old.id = p.job_id AND old.workspace_id = cur.workspace_id "
+        "AND p.path = $2 AND old.status = 'error' AND old.created_at < cur.created_at",
+        job.job_id,
+        path,
+    )
 
 
 async def _db_load_push(pool: asyncpg.Pool, job_id: UUID) -> DocumentPayload:

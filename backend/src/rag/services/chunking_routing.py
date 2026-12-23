@@ -150,14 +150,21 @@ async def resolve_caller_strategy(
     l'acceptation du push : seul l'id résolu est lié au payload du job.
     """
     async with config_pool.acquire() as conn:
-        row = await conn.fetchrow(
-            f"SELECT {_STRATEGY_COLUMNS} FROM chunking_strategies "  # noqa: S608
-            "WHERE slug = $1 AND workspace_id IS NULL "
-            "AND (owner_id = $2 OR owner_id IS NULL) "
-            "ORDER BY owner_id NULLS LAST LIMIT 1",
-            slug,
-            owner_id,
-        )
+        return await fetch_caller_strategy(conn, owner_id=owner_id, slug=slug)
+
+
+async def fetch_caller_strategy(
+    conn: asyncpg.Connection, *, owner_id: str, slug: str
+) -> StrategyRecord:
+    """`resolve_caller_strategy` sur une connexion déjà ouverte."""
+    row = await conn.fetchrow(
+        f"SELECT {_STRATEGY_COLUMNS} FROM chunking_strategies "  # noqa: S608
+        "WHERE slug = $1 AND workspace_id IS NULL "
+        "AND (owner_id = $2 OR owner_id IS NULL) "
+        "ORDER BY owner_id NULLS LAST LIMIT 1",
+        slug,
+        owner_id,
+    )
     if row is None:
         raise UnknownStrategySlugError(
             f"stratégie inconnue : {slug!r} (ni dans la bibliothèque du caller, ni système)"

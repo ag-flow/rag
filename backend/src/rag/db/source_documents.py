@@ -42,6 +42,12 @@ async def delete_source_document(pool: asyncpg.Pool, path: str) -> None:
     await pool.execute("DELETE FROM source_documents WHERE path = $1", path)
 
 
+async def get_source_document(pool: asyncpg.Pool, path: str) -> asyncpg.Record | None:
+    return await pool.fetchrow(
+        "SELECT content, title, source_url FROM source_documents WHERE path = $1", path
+    )
+
+
 async def list_source_documents(pool: asyncpg.Pool) -> list[asyncpg.Record]:
     """Tous les documents stockés, en ordre stable (path). Colonnes :
     path, content, content_hash, title, source_url."""

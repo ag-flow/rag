@@ -34,8 +34,9 @@ from rag.sync.git_ops import (
 )
 from rag.sync.job_payloads import (
     DocumentPayload,
-    db_purge_payload,
+    purge_failed_payloads,
     resolve_job_document,
+    settle_payload,
 )
 from rag.sync.repo_storage import RepoStorage
 from rag.sync.strategy_config import parse_strategy_file
@@ -340,6 +341,22 @@ async def _skip_unchanged(
     return True
 
 
+async def _skip_superseded(config_pool: asyncpg.Pool, job: JobToProcess) -> bool:
+    """Clôt le job en `skipped` si une demande plus récente sur le même document
+    a déjà abouti : un nouvel essai différé passe après elle, et l'écraserait
+    avec une version plus ancienne."""
+    superseded = await config_pool.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM index_jobs cur JOIN index_jobs newer "
+        "ON newer.workspace_id = cur.workspace_id AND newer.path = cur.path "
+        "WHERE cur.id = $1 AND newer.created_at > cur.created_at "
+        "AND newer.status IN ('done', 'skipped'))",
+        job.job_id,
+    )
+    if superseded:
+        await _finish_job(config_pool, job, status="skipped", files_changed=0)
+    return bool(superseded)
+
+
 async def _index_document(
     *,
     job: JobToProcess,
@@ -422,10 +439,15 @@ async def _execute_push_job(
     error_message: str | None = None
     duration_ms: int | None = None
     enrichment_results: list[dict] = []
+    document: DocumentPayload | None = None
 
     try:
-        document = await resolve_job_document(config_pool, job, file_extraction)
-        if document.content is None:
+        if not await _skip_superseded(config_pool, job):
+            document = await resolve_job_document(config_pool, job, file_extraction)
+        if document is None:
+            final_status = "skipped"
+            files_skipped = 1
+        elif document.content is None:
             files_changed = await _finish_without_text(config_pool, indexer, job, document.path)
             final_status = "done"
         elif await _skip_unchanged(config_pool, job, document, document.content):
@@ -484,7 +506,9 @@ async def _execute_push_job(
     finally:
         if final_status != "retrying":
             try:
-                await db_purge_payload(config_pool, job)
+                await settle_payload(
+                    config_pool, job, document, failed=final_status == "error"
+                )
             except Exception:
                 log.warning("push_job.payload_cleanup_failed", job_id=jid)
 
@@ -624,6 +648,7 @@ async def _execute_delete_job(
             )
             final_status = "done"
             files_changed = 1
+        await purge_failed_payloads(config_pool, job, path)
 
         log.info(
             "delete_job.done",
