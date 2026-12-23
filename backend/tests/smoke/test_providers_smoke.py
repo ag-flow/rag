@@ -16,9 +16,8 @@ from __future__ import annotations
 import os
 
 import pytest
-from rag.indexer.providers.ollama import OllamaProvider
-from rag.indexer.providers.openai import OpenAIProvider
-from rag.indexer.providers.voyage import VoyageProvider
+
+from rag.indexer.providers.factory import make_provider
 
 
 @pytest.mark.smoke
@@ -27,7 +26,13 @@ async def test_openai_real_returns_1536_dim() -> None:
     api_key = os.environ.get("OPENAI_API_KEY_TEST")
     if not api_key:
         pytest.skip("OPENAI_API_KEY_TEST not set")
-    provider = OpenAIProvider(model="text-embedding-3-small", api_key=api_key)
+    provider = make_provider(
+        service="openai",
+        provider="openai",
+        model="text-embedding-3-small",
+        api_key=api_key,
+        base_url=None,
+    )
     result = await provider.embed_texts(["hello", "world"])
     assert len(result) == 2
     assert len(result[0]) == 1536
@@ -39,7 +44,13 @@ async def test_voyage_real_returns_1024_dim() -> None:
     api_key = os.environ.get("VOYAGE_API_KEY_TEST")
     if not api_key:
         pytest.skip("VOYAGE_API_KEY_TEST not set")
-    provider = VoyageProvider(model="voyage-3", api_key=api_key)
+    provider = make_provider(
+        service="voyage",
+        provider="voyage",
+        model="voyage-3",
+        api_key=api_key,
+        base_url=None,
+    )
     result = await provider.embed_texts(["hello"])
     assert len(result) == 1
     assert len(result[0]) == 1024
@@ -51,7 +62,13 @@ async def test_ollama_real_returns_dim() -> None:
     base_url = os.environ.get("OLLAMA_TEST_URL")
     if not base_url:
         pytest.skip("OLLAMA_TEST_URL not set")
-    provider = OllamaProvider(model="nomic-embed-text", base_url=base_url)
+    provider = make_provider(
+        service="ollama",
+        provider="ollama",
+        model="nomic-embed-text",
+        api_key=None,
+        base_url=base_url,
+    )
     result = await provider.embed_texts(["hello"])
     assert len(result) == 1
     assert len(result[0]) == 768
