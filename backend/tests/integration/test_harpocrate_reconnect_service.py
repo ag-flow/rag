@@ -27,7 +27,6 @@ from tests.integration.test_harpocrate_connect_service import (
     OWNER,
     REDIRECT,
     FakeHarpocrate,
-    pool,  # noqa: F401 — fixture partagée (migrations + DEK)
 )
 
 DEK = "passphrase-of-at-least-32-characters-long"
@@ -138,9 +137,11 @@ def _decision(outcome: Any, **over: Any) -> dict[str, Any]:
     return args
 
 
-async def test_reconnect_start_targets_vault_with_same_client_and_permissions(pool) -> None:
+async def test_reconnect_start_targets_vault_with_same_client_and_permissions(
+    harpocrate_pool,
+) -> None:
     rig = _rig()
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault = await _vault(rig, conn)
         await _start(rig, conn, vault)
         target = await conn.fetchval("SELECT vault_id FROM harpocrate_connect_requests")
@@ -151,9 +152,9 @@ async def test_reconnect_start_targets_vault_with_same_client_and_permissions(po
     )
 
 
-async def test_reconnect_same_wallet_replaces_key_and_clears_caches(pool) -> None:
+async def test_reconnect_same_wallet_replaces_key_and_clears_caches(harpocrate_pool) -> None:
     rig = _rig()
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault = await _vault(rig, conn)
         cleared_before = rig.values_cache.cleared
         outcome = await _callback(rig, conn, await _start(rig, conn, vault))
@@ -166,9 +167,9 @@ async def test_reconnect_same_wallet_replaces_key_and_clears_caches(pool) -> Non
     assert rig.values_cache.cleared == cleared_before + 1
 
 
-async def test_reconnect_other_wallet_holds_key_until_confirmed(pool) -> None:
+async def test_reconnect_other_wallet_holds_key_until_confirmed(harpocrate_pool) -> None:
     rig = _rig(new_wallet=OTHER_WALLET)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault, outcome = await _pending_outcome(rig, conn)
         assert await _stored(conn, vault.id) == ("k-ancienne", OLD_KEY)
         raw = await conn.fetchval(
@@ -183,14 +184,15 @@ async def test_reconnect_other_wallet_holds_key_until_confirmed(pool) -> None:
         assert confirmed.api_key_id == str(API_KEY_ID)
         assert await _stored(conn, vault.id) == (str(API_KEY_ID), NEW_KEY)
         # La clé tenue en attente est effacée dès la décision.
-        assert await conn.fetchval(
-            "SELECT pending_key_encrypted FROM harpocrate_connect_requests"
-        ) is None
+        assert (
+            await conn.fetchval("SELECT pending_key_encrypted FROM harpocrate_connect_requests")
+            is None
+        )
 
 
-async def test_reconnect_other_wallet_refused_keeps_old_key(pool) -> None:
+async def test_reconnect_other_wallet_refused_keeps_old_key(harpocrate_pool) -> None:
     rig = _rig(new_wallet=OTHER_WALLET)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault, outcome = await _pending_outcome(rig, conn)
         await rig.svc.reconnect.resolve_cancel(conn, **_decision(outcome))
         assert await _stored(conn, vault.id) == ("k-ancienne", OLD_KEY)
@@ -200,9 +202,9 @@ async def test_reconnect_other_wallet_refused_keeps_old_key(pool) -> None:
         assert await _stored(conn, vault.id) == ("k-ancienne", OLD_KEY)
 
 
-async def test_reconnect_confirm_replay_reports_already_used(pool) -> None:
+async def test_reconnect_confirm_replay_reports_already_used(harpocrate_pool) -> None:
     rig = _rig(new_wallet=OTHER_WALLET)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         _vault_row, outcome = await _pending_outcome(rig, conn)
         await rig.svc.reconnect.resolve_confirm(conn, **_decision(outcome))
         with pytest.raises(ConnectFlowError) as exc:
@@ -214,10 +216,12 @@ async def test_reconnect_confirm_replay_reports_already_used(pool) -> None:
     "error",
     [VaultHttpError(401, "expired"), httpx.ConnectError("down")],
 )
-async def test_reconnect_unverifiable_current_wallet_asks_confirmation(pool, error) -> None:
+async def test_reconnect_unverifiable_current_wallet_asks_confirmation(
+    harpocrate_pool, error
+) -> None:
     """Clé actuelle muette (révoquée, Harpocrate injoignable) : on ne devine pas."""
     rig = _rig(probe=FakeWalletProbe(error=error))
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault, outcome = await _pending_outcome(rig, conn)
         pending = await rig.svc.reconnect.db_get_pending(conn, **_decision(outcome))
         assert await _stored(conn, vault.id) == ("k-ancienne", OLD_KEY)
@@ -234,9 +238,9 @@ async def test_reconnect_unverifiable_current_wallet_asks_confirmation(pool, err
         {"request_id": uuid4()},
     ],
 )
-async def test_reconnect_decision_from_foreign_session_refused(pool, over) -> None:
+async def test_reconnect_decision_from_foreign_session_refused(harpocrate_pool, over) -> None:
     rig = _rig(new_wallet=OTHER_WALLET)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault, outcome = await _pending_outcome(rig, conn)
         for decide in (rig.svc.reconnect.resolve_confirm, rig.svc.reconnect.resolve_cancel):
             with pytest.raises(ConnectFlowError) as exc:
@@ -247,9 +251,9 @@ async def test_reconnect_decision_from_foreign_session_refused(pool, over) -> No
         assert await _stored(conn, vault.id) == ("k-ancienne", OLD_KEY)
 
 
-async def test_reconnect_confirm_after_expiry_refused(pool) -> None:
+async def test_reconnect_confirm_after_expiry_refused(harpocrate_pool) -> None:
     rig = _rig(new_wallet=OTHER_WALLET)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault, outcome = await _pending_outcome(rig, conn)
         await conn.execute(
             "UPDATE harpocrate_connect_requests SET expires_at = now() - interval '1 second'"
@@ -269,11 +273,11 @@ async def test_reconnect_confirm_after_expiry_refused(pool) -> None:
     ],
 )
 async def test_reconnect_refusal_or_failure_keeps_old_key(
-    pool, over, harpocrate_error, reason
+    harpocrate_pool, over, harpocrate_error, reason
 ) -> None:
     rig = _rig()
     rig.harpocrate.finish_error = harpocrate_error
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault = await _vault(rig, conn)
         binding = await _start(rig, conn, vault)
         with pytest.raises(ConnectFlowError) as exc:
@@ -282,9 +286,9 @@ async def test_reconnect_refusal_or_failure_keeps_old_key(
         assert await _stored(conn, vault.id) == ("k-ancienne", OLD_KEY)
 
 
-async def test_reconnect_callback_replay_rotates_once(pool) -> None:
+async def test_reconnect_callback_replay_rotates_once(harpocrate_pool) -> None:
     rig = _rig()
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault = await _vault(rig, conn)
         binding = await _start(rig, conn, vault)
         await _callback(rig, conn, binding)
@@ -294,9 +298,9 @@ async def test_reconnect_callback_replay_rotates_once(pool) -> None:
     assert [c[0] for c in rig.harpocrate.calls] == ["start", "finish"]
 
 
-async def test_reconnect_vault_deleted_meanwhile_saves_nothing(pool) -> None:
+async def test_reconnect_vault_deleted_meanwhile_saves_nothing(harpocrate_pool) -> None:
     rig = _rig()
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         vault = await _vault(rig, conn)
         binding = await _start(rig, conn, vault)
         await rig.vaults.delete(conn, vault.id)

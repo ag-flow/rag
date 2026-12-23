@@ -20,7 +20,6 @@ from harpocrate.connect import ConnectState
 from harpocrate.exceptions import ConnectError
 
 from rag.config import Settings
-from rag.db.migrations import run_migrations
 from rag.schemas.harpocrate_vaults import VaultIdentity
 from rag.services.harpocrate_connect import CONNECT_PERMISSIONS, HarpocrateConnectService
 from rag.services.harpocrate_connect_common import ConnectFlowError
@@ -84,18 +83,6 @@ class FakeHarpocrate:
         return _Result(token=self.token, wallet_id=self.wallet_id)
 
 
-@pytest.fixture
-async def pool(session_pool: asyncpg.Pool, monkeypatch) -> asyncpg.Pool:
-    monkeypatch.setenv("RAG_MASTER_KEY", "x" * 64)
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/db")
-    monkeypatch.setenv("RAG_POSTGRES_ADMIN_URL", "postgresql://u:p@localhost:5432/postgres")
-    monkeypatch.setenv("RAG_PUBLIC_URL", "http://localhost:8000")
-    monkeypatch.setenv("HARPOCRATE_DEK", "passphrase-of-at-least-32-characters-long")
-    await run_migrations(session_pool, MIGRATIONS_DIR)
-    await session_pool.execute("DELETE FROM harpocrate_vaults")
-    return session_pool
-
-
 def _service(fake: FakeHarpocrate) -> HarpocrateConnectService:
     settings = Settings()
     return HarpocrateConnectService(
@@ -129,9 +116,9 @@ async def _callback(
     )
 
 
-async def test_start_requests_27_permissions_and_stores_state_encrypted(pool) -> None:
+async def test_start_requests_27_permissions_and_stores_state_encrypted(harpocrate_pool) -> None:
     fake = FakeHarpocrate()
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         started = await _service(fake).resolve_start(
             conn, identity=_identity(), owner_id=OWNER, redirect_uri=REDIRECT
         )
@@ -147,10 +134,10 @@ async def test_start_requests_27_permissions_and_stores_state_encrypted(pool) ->
     assert "binding" not in repr(started)
 
 
-async def test_callback_nominal_creates_vault_with_obtained_key(pool) -> None:
+async def test_callback_nominal_creates_vault_with_obtained_key(harpocrate_pool) -> None:
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         outcome = await _callback(svc, conn, binding)
         vault = outcome.vault
@@ -172,10 +159,10 @@ async def test_callback_nominal_creates_vault_with_obtained_key(pool) -> None:
     assert fake.calls[1] == ("finish", ("verifier-secret", "code-1", "state-xyz"))
 
 
-async def test_callback_denied_consumes_request_and_creates_nothing(pool) -> None:
+async def test_callback_denied_consumes_request_and_creates_nothing(harpocrate_pool) -> None:
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         with pytest.raises(ConnectFlowError) as exc:
             await _callback(svc, conn, binding, code=None, error="access_denied")
@@ -189,12 +176,12 @@ async def test_callback_denied_consumes_request_and_creates_nothing(pool) -> Non
     [("autre-navigateur", OWNER), (None, OWNER), ("__same__", OTHER_OWNER)],
 )
 async def test_callback_foreign_session_refused_without_calling_harpocrate(
-    pool, binding_override, owner
+    harpocrate_pool, binding_override, owner
 ) -> None:
     """Liaison absente, d'un autre navigateur ou d'un autre admin : refus."""
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         presented = binding if binding_override == "__same__" else binding_override
         with pytest.raises(ConnectFlowError) as exc:
@@ -204,10 +191,10 @@ async def test_callback_foreign_session_refused_without_calling_harpocrate(
     assert [c[0] for c in fake.calls] == ["start"]
 
 
-async def test_callback_replay_reports_already_used_and_creates_one_vault(pool) -> None:
+async def test_callback_replay_reports_already_used_and_creates_one_vault(harpocrate_pool) -> None:
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         await _callback(svc, conn, binding)
         with pytest.raises(ConnectFlowError) as exc:
@@ -217,10 +204,10 @@ async def test_callback_replay_reports_already_used_and_creates_one_vault(pool) 
     assert [c[0] for c in fake.calls] == ["start", "finish"]
 
 
-async def test_callback_expired_request_refused(pool) -> None:
+async def test_callback_expired_request_refused(harpocrate_pool) -> None:
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         await conn.execute(
             "UPDATE harpocrate_connect_requests SET expires_at = now() - interval '1 second'"
@@ -238,10 +225,10 @@ async def test_callback_expired_request_refused(pool) -> None:
         (httpx.ConnectError("down"), "harpocrate_unreachable"),
     ],
 )
-async def test_callback_exchange_failure_saves_nothing(pool, error, reason) -> None:
+async def test_callback_exchange_failure_saves_nothing(harpocrate_pool, error, reason) -> None:
     fake = FakeHarpocrate(finish_error=error)
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         with pytest.raises(ConnectFlowError) as exc:
             await _callback(svc, conn, binding)
@@ -249,10 +236,10 @@ async def test_callback_exchange_failure_saves_nothing(pool, error, reason) -> N
         assert await conn.fetchval("SELECT count(*) FROM harpocrate_vaults") == 0
 
 
-async def test_callback_name_taken_meanwhile_says_key_not_saved(pool) -> None:
+async def test_callback_name_taken_meanwhile_says_key_not_saved(harpocrate_pool) -> None:
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         binding = await _start(svc, conn)
         await conn.execute(_INSERT_TAKEN_NAME)
         with pytest.raises(ConnectFlowError) as exc:
@@ -260,10 +247,12 @@ async def test_callback_name_taken_meanwhile_says_key_not_saved(pool) -> None:
     assert exc.value.reason == "name_taken_key_not_saved"
 
 
-async def test_start_refuses_taken_name_and_http_url_without_calling_harpocrate(pool) -> None:
+async def test_start_refuses_taken_name_and_http_url_without_calling_harpocrate(
+    harpocrate_pool,
+) -> None:
     fake = FakeHarpocrate()
     svc = _service(fake)
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         await conn.execute(_INSERT_TAKEN_NAME)
         with pytest.raises(ConnectFlowError) as taken:
             await svc.resolve_start(
@@ -287,9 +276,11 @@ async def test_start_refuses_taken_name_and_http_url_without_calling_harpocrate(
         ("invalid_redirect_uri", "redirect_uri_not_declared"),
     ],
 )
-async def test_start_undeclared_app_reports_what_to_declare(pool, error_code, reason) -> None:
+async def test_start_undeclared_app_reports_what_to_declare(
+    harpocrate_pool, error_code, reason
+) -> None:
     fake = FakeHarpocrate(start_error=ConnectError(error_code))
-    async with pool.acquire() as conn:
+    async with harpocrate_pool.acquire() as conn:
         with pytest.raises(ConnectFlowError) as exc:
             await _start(_service(fake), conn)
         assert exc.value.reason == reason

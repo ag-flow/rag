@@ -5,6 +5,9 @@ from pathlib import Path
 import asyncpg
 import pytest
 
+from rag.db.migrations import run_migrations
+from tests.integration._workspace_seed import seed_workspace
+
 # Le test nécessite Postgres (pg_container fixture)
 pytestmark = pytest.mark.asyncio
 
@@ -35,32 +38,11 @@ async def test_boot_workspaces_table_non_empty_and_no_vaults_raises_runtime_erro
 
     app = build_app(version="test", git_sha="testsha", migrations_dir=_MIGRATIONS_DIR)
 
-    # Appliquer les migrations puis insérer un workspace fictif pour simuler
-    # l'état "workspaces non vide + 0 coffre".
-    conn = await asyncpg.connect(pg_container)
-    try:
-        from rag.db.migrations import run_migrations
-
-        await run_migrations(conn, _MIGRATIONS_DIR)
-
-        # Insérer un workspace fictif : api_key_ref et api_key_fingerprint
-        # sont NOT NULL depuis les migrations 015 + 010.
-        await conn.execute(
-            """
-            INSERT INTO workspaces (name, api_key_ref, api_key_fingerprint, rag_cnx, rag_base)
-            VALUES (
-                'test-orphan',
-                '${vault://nonexistent:wsapi_test-orphan}',
-                $1,
-                'stub',
-                'stub'
-            )
-            """,
-            "a" * 64,
-        )
-        # NB : harpocrate_vaults reste vide.
-    finally:
-        await conn.close()
+    # État « workspaces non vide + 0 coffre » ; harpocrate_vaults reste vide.
+    async with asyncpg.create_pool(pg_container, min_size=1, max_size=2) as pool:
+        await run_migrations(pool, _MIGRATIONS_DIR)
+        async with pool.acquire() as conn:
+            await seed_workspace(conn, name="test-orphan")
 
     # Le lifespan doit lever RuntimeError au boot.
     with pytest.raises(RuntimeError, match=r"workspaces|coffre|vault"):

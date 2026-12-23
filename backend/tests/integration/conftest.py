@@ -65,3 +65,18 @@ async def migrated(session_pool: asyncpg.Pool) -> asyncpg.Pool:
     async with session_pool.acquire() as conn:
         await conn.execute("DELETE FROM workspaces")
     return session_pool
+
+
+@pytest.fixture
+async def harpocrate_pool(
+    session_pool: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch
+) -> asyncpg.Pool:
+    """Base migrée sans coffre, avec l'environnement qu'exigent les services Harpocrate."""
+    monkeypatch.setenv("RAG_MASTER_KEY", "x" * 64)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/db")
+    monkeypatch.setenv("RAG_POSTGRES_ADMIN_URL", "postgresql://u:p@localhost:5432/postgres")
+    monkeypatch.setenv("RAG_PUBLIC_URL", "http://localhost:8000")
+    monkeypatch.setenv("HARPOCRATE_DEK", "passphrase-of-at-least-32-characters-long")
+    await run_migrations(session_pool, MIGRATIONS_DIR)
+    await session_pool.execute("DELETE FROM harpocrate_vaults")
+    return session_pool
