@@ -12,6 +12,7 @@ import structlog
 
 from rag.indexer.providers.platforms.protocol import EmbeddingPlatform
 from rag.indexer.providers.protocol import (
+    BatchCallback,
     EmbeddingAuthError,
     EmbeddingBadRequest,
     EmbeddingProviderUnreachable,
@@ -79,7 +80,9 @@ class EmbeddingProviderAdapter:
         # sur la construction plateforme + service.
         self._url_override = url_override
 
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    async def embed_texts(
+        self, texts: list[str], *, on_batch: BatchCallback | None = None
+    ) -> list[list[float]]:
         self._platform.validate_auth()
         if not texts:
             return []
@@ -89,7 +92,10 @@ class EmbeddingProviderAdapter:
         ) as client:
             for i in range(0, len(texts), self._service.batch_size):
                 batch = texts[i : i + self._service.batch_size]
-                results.extend(await self._embed_batch(client, batch))
+                vectors = await self._embed_batch(client, batch)
+                if on_batch is not None:
+                    await on_batch(batch, vectors)
+                results.extend(vectors)
         return results
 
     async def embed_query(self, text: str) -> list[float]:

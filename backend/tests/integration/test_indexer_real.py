@@ -13,6 +13,7 @@ from rag.db.migrations import run_migrations
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.workspace_migrations import apply_pending
 from rag.indexer.providers.protocol import (
+    BatchCallback,
     EmbeddingAuthError,
     EmbeddingProvider,
 )
@@ -29,7 +30,9 @@ class _StubProvider:
         self._raise = raise_on_call
         self.calls: list[list[str]] = []
 
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    async def embed_texts(
+        self, texts: list[str], *, on_batch: BatchCallback | None = None
+    ) -> list[list[float]]:
         if self._raise is not None:
             raise self._raise
         self.calls.append(texts)

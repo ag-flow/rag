@@ -125,7 +125,7 @@ async def provision_workspace_schema(workspace_dsn: str, *, dimension: int) -> N
 async def reset_workspace_schema(workspace_dsn: str) -> None:
     """Réinitialise le schéma d'une base workspace pour un reprovisioning propre.
 
-    Drop `embeddings`, `sections` et l'historique `workspace_schema_migrations`,
+    Drop `embeddings`, `sections`, `partial_vectors` et l'historique `workspace_schema_migrations`,
     afin que `provision_workspace_schema` puisse rejouer les migrations 001-004
     depuis un état vierge (les migrations 002/004 ne sont pas idempotentes :
     `CREATE TABLE sections`, `DROP CONSTRAINT`…). Sans ce reset, `apply_pending`
@@ -136,6 +136,8 @@ async def reset_workspace_schema(workspace_dsn: str) -> None:
         # embeddings.section_id → sections(id) : CASCADE lève d'abord la FK.
         await conn.execute("DROP TABLE IF EXISTS embeddings CASCADE")
         await conn.execute("DROP TABLE IF EXISTS sections CASCADE")
+        # Vecteurs de l'ancien indexeur, à l'ancienne dimension : inutilisables.
+        await conn.execute("DROP TABLE IF EXISTS partial_vectors")
         await conn.execute("DROP TABLE IF EXISTS workspace_schema_migrations")
         log.info("workspace.schema.reset", dsn_path=urlsplit(workspace_dsn).path)
     finally:

@@ -10,6 +10,7 @@ from uuid import UUID
 import asyncpg
 import structlog
 
+from rag.db.partial_vectors import db_delete_partial_vectors
 from rag.db.path_strategies import get_strategy
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.source_documents import (
@@ -33,6 +34,7 @@ from rag.indexer.chunking.tokens import HeuristicTokenEstimator
 from rag.indexer.protocol import IndexOutcome, StoredSourceDocument
 from rag.indexer.providers.factory import make_provider
 from rag.indexer.providers.protocol import EmbeddingProvider
+from rag.indexer.resumable_embedding import ResumableEmbedding
 from rag.secrets.refs import build_ref, is_vault_ref
 from rag.services.chunking_routing import build_strategy_chunker, resolve_strategy_for_file
 from rag.services.endpoint_failover import (
@@ -69,6 +71,10 @@ class _NoDefaultVaultError(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__("no default Harpocrate vault configured")
+
+
+def _indexer_key(ctx: dict[str, Any]) -> str:
+    return f"{ctx['provider']}/{ctx['model']}"
 
 
 def _embedding_slot(ctx: dict[str, Any], texts: list[str]) -> Any:
@@ -151,10 +157,11 @@ class RealIndexer:
             )
         if outcome.chunks == 0:
             log.info("real_indexer.empty_content_purged", path=path)
+        ws_pool = await self._pool_registry.get_workspace_pool(
+            ctx["workspace_name"], ctx["rag_cnx"]
+        )
+        await db_delete_partial_vectors(ws_pool, path)
         if store_source:
-            ws_pool = await self._pool_registry.get_workspace_pool(
-                ctx["workspace_name"], ctx["rag_cnx"]
-            )
             await upsert_source_document(
                 ws_pool,
                 path=path,
@@ -206,7 +213,12 @@ class RealIndexer:
         provider = self._build_provider(ctx, api_key)
         texts = [c.content for c in chunks]
         embeddings = await self._embed_with_failover(
-            ctx=ctx, workspace_id=workspace_id, provider=provider, texts=texts
+            ctx=ctx,
+            workspace_id=workspace_id,
+            provider=provider,
+            embedding=ResumableEmbedding(
+                ws_pool, path=path, indexer=_indexer_key(ctx), texts=texts
+            ),
         )
 
         strategy = await get_strategy(self._config_pool, workspace_id, path)
@@ -315,7 +327,12 @@ class RealIndexer:
         if to_embed:
             texts = [c.embed_text for _, c in to_embed]
             embeddings = await self._embed_with_failover(
-                ctx=ctx, workspace_id=workspace_id, provider=provider, texts=texts
+                ctx=ctx,
+                workspace_id=workspace_id,
+                provider=provider,
+                embedding=ResumableEmbedding(
+                    ws_pool, path=path, indexer=_indexer_key(ctx), texts=texts
+                ),
             )
         emb_by_hash = {h: emb for (h, _), emb in zip(to_embed, embeddings, strict=True)}
 
@@ -360,20 +377,24 @@ class RealIndexer:
         ctx: dict[str, Any],
         workspace_id: UUID,
         provider: EmbeddingProvider,
-        texts: list[str],
+        embedding: ResumableEmbedding,
     ) -> list[list[float]]:
         """Embed throttlé avec bascule de fallback (lot 2b, f94bfd84) : après
         N indisponibilités du primaire, le service homologue de l'endpoint de
-        fallback prend le relais (même modèle — garde de la migration 090)."""
+        fallback prend le relais (même modèle — garde de la migration 090),
+        sur les seuls chunks qui manquent encore."""
+        await embedding.db_resume()
+        if not embedding.missing_texts():
+            return embedding.vectors()
         spec = await load_failover(
             self._config_pool, workspace_id=workspace_id, service="vectorization"
         )
 
-        async def _primary() -> list[list[float]]:
-            async with _embedding_slot(ctx, texts):
-                return await provider.embed_texts(texts)
+        async def _primary() -> None:
+            async with _embedding_slot(ctx, embedding.missing_texts()):
+                await embedding.resolve_missing(provider)
 
-        async def _fallback(fb: ServiceSpec) -> list[list[float]]:
+        async def _fallback(fb: ServiceSpec) -> None:
             api_key = await self._resolve_ref_value(fb.api_key_ref)
             fb_provider = self._provider_factory(
                 service=fb.provider_service or ctx["service"],
@@ -382,12 +403,14 @@ class RealIndexer:
                 api_key=api_key,
                 base_url=fb.base_url,
             )
-            async with fallback_slot(fb, "vectorization", tokens=estimate_tokens(*texts)):
-                return await fb_provider.embed_texts(texts)
+            tokens = estimate_tokens(*embedding.missing_texts())
+            async with fallback_slot(fb, "vectorization", tokens=tokens):
+                await embedding.resolve_missing(fb_provider)
 
-        return await call_with_failover(
+        await call_with_failover(
             spec=spec, service="vectorization", primary=_primary, fallback_call=_fallback
         )
+        return embedding.vectors()
 
     async def _resolve_ref_value(self, ref: str | None) -> str | None:
         """Résout une ref de clé arbitraire (fallback) — même normalisation
@@ -490,6 +513,7 @@ class RealIndexer:
         await delete_path(ws_pool, path)
         await delete_sections_for_path(ws_pool, path)
         await delete_source_document(ws_pool, path)
+        await db_delete_partial_vectors(ws_pool, path)
         async with self._config_pool.acquire() as conn:
             await conn.execute(
                 "DELETE FROM indexed_documents WHERE workspace_id=$1 AND path=$2",

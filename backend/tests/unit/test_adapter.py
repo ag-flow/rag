@@ -228,3 +228,24 @@ async def test_azure_openai_platform_strips_model_from_payload() -> None:
     assert "model" not in captured["body"]
     assert captured["headers"]["api-key"] == "az-key"
     assert "api-version=2024-02-01" in captured["url"]
+
+
+@pytest.mark.asyncio
+async def test_on_batch_receives_completed_batches_before_a_later_failure() -> None:
+    class _OneByOne(OpenAICompatibleService):
+        batch_size = 1
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        texts = json.loads(request.content)["input"]
+        return httpx.Response(503) if texts == ["c"] else _ok_response(texts)
+
+    kept: list[str] = []
+
+    async def _keep(texts: list[str], vectors: list[list[float]]) -> None:
+        assert len(texts) == len(vectors)
+        kept.extend(texts)
+
+    adapter = _make_adapter(service=_OneByOne(), transport=httpx.MockTransport(handler))
+    with pytest.raises(EmbeddingProviderUnreachable):
+        await adapter.embed_texts(["a", "b", "c", "d"], on_batch=_keep)
+    assert kept == ["a", "b"]

@@ -14,6 +14,7 @@ import pytest
 
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.workspace_schema import derive_workspace_dsn, drop_workspace_database
+from rag.indexer.providers.protocol import BatchCallback
 from rag.indexer.real import RealIndexer
 from rag.schemas.admin import IndexerCreateSpec, WorkspaceCreateResolved
 from rag.schemas.harpocrate_vaults import VaultSummary
@@ -65,7 +66,9 @@ API reference is auto-generated.
 
 
 class _StubProvider:
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    async def embed_texts(
+        self, texts: list[str], *, on_batch: BatchCallback | None = None
+    ) -> list[list[float]]:
         return [[0.0] * 8 for _ in texts]
 
 

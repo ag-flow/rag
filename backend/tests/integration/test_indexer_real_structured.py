@@ -12,6 +12,7 @@ import pytest
 
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.workspace_schema import derive_workspace_dsn, drop_workspace_database
+from rag.indexer.providers.protocol import BatchCallback
 from rag.indexer.real import RealIndexer
 from rag.schemas.admin import IndexerCreateSpec, WorkspaceCreateResolved
 from rag.schemas.harpocrate_vaults import VaultSummary
@@ -36,7 +37,9 @@ class _CountingProvider:
     def __init__(self) -> None:
         self.embedded: list[str] = []
 
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    async def embed_texts(
+        self, texts: list[str], *, on_batch: BatchCallback | None = None
+    ) -> list[list[float]]:
         self.embedded.extend(texts)
         return [[0.0] * _DIM for _ in texts]
 

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Protocol
+
+# Reçoit chaque lot dès qu'il est vectorisé : (textes du lot, vecteurs du lot).
+BatchCallback = Callable[[list[str], list[list[float]]], Awaitable[None]]
 
 
 class EmbeddingProviderError(RuntimeError):
@@ -45,9 +49,14 @@ class EmbeddingProvider(Protocol):
     une décision d'implémentation invisible côté caller.
     """
 
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    async def embed_texts(
+        self, texts: list[str], *, on_batch: BatchCallback | None = None
+    ) -> list[list[float]]:
         """Retourne 1 vecteur (list[float]) par texte d'entrée, dans le
         même ordre que `texts`.
+
+        `on_batch` est appelé après chaque lot abouti : c'est ce qui permet à
+        l'appelant de garder les lots déjà payés quand un lot suivant échoue.
 
         Lève `EmbeddingProviderError` (ou sous-classe) sur échec.
         """
