@@ -14,7 +14,12 @@ log = structlog.get_logger(__name__)
 # Liste blanche EN DUR : seul du code livré avec ragflow est importé. Ni scan de
 # répertoire, ni entry points, ni nom de module venu de la configuration, sans
 # quoi un fichier déposé ou une valeur en base deviendrait du code exécuté.
-BUILTIN_MODULES: tuple[str, ...] = ()
+BUILTIN_MODULES: tuple[str, ...] = (
+    "rag.extraction.plugins.docx",
+    "rag.extraction.plugins.pptx",
+    "rag.extraction.plugins.pdf",
+    "rag.extraction.plugins.image",
+)
 
 
 @dataclass(frozen=True)
