@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Database,
   FileCode,
+  FileSearch,
   Scissors,
   Send,
   Search,
@@ -107,6 +108,7 @@ export function Sidebar() {
           icon={<Scissors />}
           label={t("items.chunking_strategies")}
         />
+        <NavItem to="/extractors" icon={<FileSearch />} label={t("items.extractors")} />
 
         <div className="px-5 pt-4 pb-1 text-xs font-bold uppercase tracking-wider text-slate-600">
           {t("sections.usage")}

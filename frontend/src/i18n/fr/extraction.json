@@ -1,0 +1,222 @@
+{
+  "load_error": "Impossible de charger les extracteurs.",
+  "cancel": "Annuler",
+  "page": {
+    "title": "Extracteurs",
+    "description": "Lecture des fichiers Word, PowerPoint, PDF et images avant leur indexation."
+  },
+  "scope": {
+    "label": "Portée des réglages ci-dessous",
+    "global": "Globale (tous les workspaces)"
+  },
+  "origin": {
+    "global": "global",
+    "workspace": "workspace",
+    "explicit": "choisie pour l'essai"
+  },
+  "state": {
+    "available": "Utilisable",
+    "disabled": "Extracteur désactivé",
+    "not_installed": "Extracteur absent",
+    "strategy_disabled": "Désactivée"
+  },
+  "extractors": {
+    "title": "Extracteurs installés",
+    "description": "L'activation vaut pour tous les workspaces.",
+    "name": "Extracteur",
+    "version": "Version",
+    "extensions": "Extensions",
+    "capabilities": "Ce qu'il lit",
+    "health": "Santé",
+    "enabled": "Actif",
+    "healthy": "OK",
+    "unhealthy": "En défaut",
+    "toggle": "Activer {{slug}}",
+    "unavailable": "Module non chargé : {{module}} ({{reason}})",
+    "labels": {
+      "docx": "Word (.docx)",
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (texte natif)",
+      "image": "Image (métadonnées, sans OCR)"
+    }
+  },
+  "capabilities": {
+    "headings": "titres",
+    "lists": "listes",
+    "tables": "tableaux",
+    "notes": "notes",
+    "slides": "diapositives",
+    "charts": "graphiques",
+    "pages": "pages",
+    "scan-detection": "détection des pages numérisées",
+    "metadata": "métadonnées"
+  },
+  "strategies": {
+    "title": "Stratégies d'extraction",
+    "global_help": "Un extracteur et ses réglages, utilisables par tous les workspaces.",
+    "workspace_help": "Une stratégie du workspace remplace la globale de même identifiant.",
+    "add": "Nouvelle stratégie",
+    "empty": "Aucune stratégie.",
+    "label": "Nom",
+    "slug": "Identifiant",
+    "extractor": "Extracteur",
+    "origin": "Provenance",
+    "state": "État",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "saved": "Stratégie enregistrée."
+  },
+  "form": {
+    "create_title": "Nouvelle stratégie d'extraction",
+    "edit_title": "Modifier la stratégie",
+    "description": "L'extracteur et l'identifiant ne changent plus après la création.",
+    "settings": "Réglages",
+    "no_settings": "Cet extracteur n'a aucun réglage.",
+    "unsupported": "« {{name}} » se règle uniquement par l'API.",
+    "enabled": "Stratégie active",
+    "save": "Enregistrer"
+  },
+  "params": {
+    "docx": {
+      "include_headers_footers": {
+        "label": "Lire les en-têtes et pieds de page",
+        "help": "Ajoutés une seule fois, en fin de document."
+      },
+      "include_notes": {
+        "label": "Lire les notes de bas de page",
+        "help": "Notes de bas de page et de fin."
+      }
+    },
+    "pptx": {
+      "include_notes": {
+        "label": "Lire les notes de l'orateur",
+        "help": ""
+      },
+      "include_hidden_slides": {
+        "label": "Lire les diapositives masquées",
+        "help": ""
+      }
+    },
+    "pdf": {
+      "min_page_chars": {
+        "label": "Texte minimal d'une page",
+        "help": "Sous ce nombre de caractères, une page qui porte une image est considérée comme numérisée."
+      }
+    }
+  },
+  "delete": {
+    "title": "Supprimer « {{label}} » ?",
+    "description": "Les documents déjà indexés ne changent pas.",
+    "in_use_one": "Une extension utilise encore cette stratégie. Associez-la d'abord à une autre.",
+    "in_use_other": "{{count}} extensions utilisent encore cette stratégie. Associez-les d'abord à une autre.",
+    "done": "Stratégie supprimée."
+  },
+  "bindings": {
+    "title": "Stratégie par extension",
+    "global_help": "Appliquée à tout fichier déposé sans stratégie choisie.",
+    "workspace_help": "Ce qui s'applique réellement dans ce workspace. Un choix fait ici prime sur le global.",
+    "extension": "Extension",
+    "strategy": "Stratégie",
+    "origin": "Provenance",
+    "none": "Aucune",
+    "strategy_for": "Stratégie pour {{extension}}",
+    "overridden": "stratégie redéfinie par le workspace",
+    "remove": "Retirer",
+    "restore": "Revenir au global",
+    "remove_for": "Retirer l'association de {{extension}}"
+  },
+  "trial": {
+    "title": "Essayer une extraction",
+    "description": "Montre le texte obtenu, sans rien enregistrer ni indexer.",
+    "strategy": "Stratégie à essayer",
+    "automatic": "Celle de l'extension",
+    "run": "Lancer l'essai",
+    "running": "Extraction en cours…",
+    "applied": "Stratégie {{slug}} ({{origin}}), {{duration}} ms",
+    "markdown": "Texte extrait",
+    "truncated": "Aperçu limité au début du texte."
+  },
+  "failures": {
+    "title": "Extractions récentes en échec",
+    "empty": "Aucun échec.",
+    "date": "Date",
+    "workspace": "Workspace",
+    "file": "Fichier",
+    "reason": "Raison"
+  },
+  "report": {
+    "status": {
+      "complete": "Texte extrait",
+      "partial": "Texte extrait en partie",
+      "no_text": "Aucun texte à indexer"
+    },
+    "no_text_help": "L'image est reconnue mais son contenu n'est pas lu : rien n'a été indexé.",
+    "notices": {
+      "ocr_required": "Des pages numérisées n'ont pas été lues, elles demandent un OCR.",
+      "visuals_ignored": "Des images ou graphiques n'ont pas été lus."
+    },
+    "locations": "Pages ou diapositives : {{list}}."
+  },
+  "metadata": {
+    "file_title": "titre du fichier",
+    "page_count": "pages",
+    "slide_count": "diapositives",
+    "format": "format",
+    "width": "largeur",
+    "height": "hauteur",
+    "color_mode": "couleurs",
+    "orientation": "orientation"
+  },
+  "upload": {
+    "title": "Déposer un fichier",
+    "description": "Le texte est extrait puis indexé. Le fichier d'origine n'est pas conservé.",
+    "no_format": "Aucun format n'est actif pour ce workspace.",
+    "drop": "Choisir un fichier ou le déposer ici",
+    "hint": "Formats : {{formats}} — {{size}} Mo maximum",
+    "path": "Chemin dans le workspace (facultatif)",
+    "path_placeholder": "Nom du fichier",
+    "extractor_strategy": "Stratégie d'extraction",
+    "chunking_strategy": "Stratégie de chunking",
+    "automatic": "Automatique",
+    "force": "Réindexer même si le texte est inchangé",
+    "submit": "Déposer",
+    "sending": "Envoi en cours…",
+    "deposits": "Fichiers déposés",
+    "follow_error": "Suivi momentanément indisponible, voir l'onglet Jobs.",
+    "status": {
+      "pending": "En attente",
+      "running": "Extraction et indexation…",
+      "done": "Traité",
+      "skipped": "Texte inchangé",
+      "error": "Échec"
+    }
+  },
+  "errors": {
+    "generic": "L'opération a échoué.",
+    "format_unsupported": "Ce format n'est pas pris en charge.",
+    "no_extraction_strategy": "Aucune stratégie d'extraction n'est associée à ce format.",
+    "invalid_extension": "Le nom du fichier n'a pas d'extension valide.",
+    "file_type_mismatch": "Le contenu du fichier ne correspond pas à son extension.",
+    "extractor_incompatible": "Cette stratégie ne lit pas ce format.",
+    "file_missing": "Aucun fichier reçu.",
+    "file_empty": "Le fichier est vide.",
+    "file_too_large": "Le fichier dépasse la taille autorisée.",
+    "file_protected": "Le fichier est protégé par un mot de passe.",
+    "file_invalid": "Le fichier est abîmé ou illisible.",
+    "archive_limit_exceeded": "Le fichier décompressé dépasse les limites autorisées.",
+    "no_extractable_text": "Le fichier ne contient aucun texte.",
+    "ocr_required": "Le document est numérisé : il faut un OCR pour le lire. Il n'a pas été indexé.",
+    "extracted_text_too_large": "Le texte extrait est trop volumineux.",
+    "extraction_timeout": "L'extraction a pris trop de temps.",
+    "extraction_resource_limit": "L'extraction a demandé trop de mémoire ou s'est arrêtée.",
+    "extraction_failed": "L'extraction a échoué sur ce fichier.",
+    "extraction_strategy_not_found": "Cette stratégie d'extraction n'existe plus.",
+    "extraction_strategy_disabled": "Cette stratégie d'extraction est désactivée.",
+    "extraction_strategy_slug_conflict": "Une stratégie porte déjà ce nom dans cette portée.",
+    "extraction_strategy_in_use": "Cette stratégie est encore associée à une extension.",
+    "extraction_binding_not_found": "Cette association n'existe plus.",
+    "extractor_disabled": "L'extracteur de ce format est désactivé.",
+    "extractor_not_installed": "L'extracteur de ce format n'est pas installé.",
+    "unknown_chunking_strategy": "Cette stratégie de chunking n'existe plus."
+  }
+}

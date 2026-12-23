@@ -18,6 +18,7 @@
     "processing": "Traitement",
     "prompts": "Prompts",
     "chunking_strategies": "Stratégies de chunking",
+    "extractors": "Extracteurs",
     "events_producer": "Events workflow",
     "integration_contracts": "Contrats",
     "profile": "Mon profil",

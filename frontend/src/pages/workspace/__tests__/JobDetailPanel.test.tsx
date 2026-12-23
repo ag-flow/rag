@@ -108,3 +108,18 @@ it("affiche les paramètres de la demande quand le job en porte", () => {
   expect(screen.getByText("source_url")).toBeInTheDocument();
   expect(screen.getByText("https://docs.example/a")).toBeInTheDocument();
 });
+
+it("présente le bilan d'extraction à part des autres paramètres", () => {
+  const params = {
+    force: true,
+    extraction: {
+      status: "no_text",
+      extractor: "image",
+      metadata: { width: 40, orientation: null },
+    },
+  };
+  renderWithProviders(<JobDetailPanel name="wrk1" job={{ ...baseJob, params }} />);
+  expect(screen.getByText("Aucun texte à indexer")).toBeInTheDocument();
+  expect(screen.getByText("largeur : 40")).toBeInTheDocument();
+  expect(screen.queryByText(/object Object/)).not.toBeInTheDocument();
+});

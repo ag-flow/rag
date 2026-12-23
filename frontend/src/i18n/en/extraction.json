@@ -1,0 +1,222 @@
+{
+  "load_error": "Could not load extractors.",
+  "cancel": "Cancel",
+  "page": {
+    "title": "Extractors",
+    "description": "How Word, PowerPoint, PDF and image files are read before indexing."
+  },
+  "scope": {
+    "label": "Scope of the settings below",
+    "global": "Global (all workspaces)"
+  },
+  "origin": {
+    "global": "global",
+    "workspace": "workspace",
+    "explicit": "chosen for this test"
+  },
+  "state": {
+    "available": "Usable",
+    "disabled": "Extractor disabled",
+    "not_installed": "Extractor missing",
+    "strategy_disabled": "Disabled"
+  },
+  "extractors": {
+    "title": "Installed extractors",
+    "description": "Enabling applies to every workspace.",
+    "name": "Extractor",
+    "version": "Version",
+    "extensions": "Extensions",
+    "capabilities": "What it reads",
+    "health": "Health",
+    "enabled": "Enabled",
+    "healthy": "OK",
+    "unhealthy": "Failing",
+    "toggle": "Enable {{slug}}",
+    "unavailable": "Module not loaded: {{module}} ({{reason}})",
+    "labels": {
+      "docx": "Word (.docx)",
+      "pptx": "PowerPoint (.pptx)",
+      "pdf": "PDF (native text)",
+      "image": "Image (metadata, no OCR)"
+    }
+  },
+  "capabilities": {
+    "headings": "headings",
+    "lists": "lists",
+    "tables": "tables",
+    "notes": "notes",
+    "slides": "slides",
+    "charts": "charts",
+    "pages": "pages",
+    "scan-detection": "scanned page detection",
+    "metadata": "metadata"
+  },
+  "strategies": {
+    "title": "Extraction strategies",
+    "global_help": "An extractor and its settings, usable by every workspace.",
+    "workspace_help": "A workspace strategy replaces the global one with the same identifier.",
+    "add": "New strategy",
+    "empty": "No strategy.",
+    "label": "Name",
+    "slug": "Identifier",
+    "extractor": "Extractor",
+    "origin": "Origin",
+    "state": "State",
+    "edit": "Edit",
+    "delete": "Delete",
+    "saved": "Strategy saved."
+  },
+  "form": {
+    "create_title": "New extraction strategy",
+    "edit_title": "Edit strategy",
+    "description": "The extractor and identifier cannot change after creation.",
+    "settings": "Settings",
+    "no_settings": "This extractor has no settings.",
+    "unsupported": "“{{name}}” can only be set through the API.",
+    "enabled": "Strategy enabled",
+    "save": "Save"
+  },
+  "params": {
+    "docx": {
+      "include_headers_footers": {
+        "label": "Read headers and footers",
+        "help": "Added once, at the end of the document."
+      },
+      "include_notes": {
+        "label": "Read footnotes",
+        "help": "Footnotes and endnotes."
+      }
+    },
+    "pptx": {
+      "include_notes": {
+        "label": "Read speaker notes",
+        "help": ""
+      },
+      "include_hidden_slides": {
+        "label": "Read hidden slides",
+        "help": ""
+      }
+    },
+    "pdf": {
+      "min_page_chars": {
+        "label": "Minimum text on a page",
+        "help": "Below this number of characters, a page holding an image is treated as scanned."
+      }
+    }
+  },
+  "delete": {
+    "title": "Delete “{{label}}”?",
+    "description": "Documents already indexed are not affected.",
+    "in_use_one": "One extension still uses this strategy. Assign it to another one first.",
+    "in_use_other": "{{count}} extensions still use this strategy. Assign them to another one first.",
+    "done": "Strategy deleted."
+  },
+  "bindings": {
+    "title": "Strategy per extension",
+    "global_help": "Applied to any uploaded file with no chosen strategy.",
+    "workspace_help": "What actually applies in this workspace. A choice made here overrides the global one.",
+    "extension": "Extension",
+    "strategy": "Strategy",
+    "origin": "Origin",
+    "none": "None",
+    "strategy_for": "Strategy for {{extension}}",
+    "overridden": "strategy redefined by the workspace",
+    "remove": "Remove",
+    "restore": "Back to global",
+    "remove_for": "Remove the assignment of {{extension}}"
+  },
+  "trial": {
+    "title": "Test an extraction",
+    "description": "Shows the resulting text without saving or indexing anything.",
+    "strategy": "Strategy to test",
+    "automatic": "The one for the extension",
+    "run": "Run test",
+    "running": "Extracting…",
+    "applied": "Strategy {{slug}} ({{origin}}), {{duration}} ms",
+    "markdown": "Extracted text",
+    "truncated": "Preview limited to the start of the text."
+  },
+  "failures": {
+    "title": "Recent failed extractions",
+    "empty": "No failures.",
+    "date": "Date",
+    "workspace": "Workspace",
+    "file": "File",
+    "reason": "Reason"
+  },
+  "report": {
+    "status": {
+      "complete": "Text extracted",
+      "partial": "Text partly extracted",
+      "no_text": "No text to index"
+    },
+    "no_text_help": "The image is recognised but its content is not read: nothing was indexed.",
+    "notices": {
+      "ocr_required": "Some scanned pages were not read; they need OCR.",
+      "visuals_ignored": "Some images or charts were not read."
+    },
+    "locations": "Pages or slides: {{list}}."
+  },
+  "metadata": {
+    "file_title": "file title",
+    "page_count": "pages",
+    "slide_count": "slides",
+    "format": "format",
+    "width": "width",
+    "height": "height",
+    "color_mode": "colours",
+    "orientation": "orientation"
+  },
+  "upload": {
+    "title": "Upload a file",
+    "description": "The text is extracted, then indexed. The original file is not kept.",
+    "no_format": "No format is enabled for this workspace.",
+    "drop": "Choose a file or drop it here",
+    "hint": "Formats: {{formats}} — {{size}} MB maximum",
+    "path": "Path in the workspace (optional)",
+    "path_placeholder": "File name",
+    "extractor_strategy": "Extraction strategy",
+    "chunking_strategy": "Chunking strategy",
+    "automatic": "Automatic",
+    "force": "Reindex even if the text is unchanged",
+    "submit": "Upload",
+    "sending": "Uploading…",
+    "deposits": "Uploaded files",
+    "follow_error": "Tracking temporarily unavailable, see the Jobs tab.",
+    "status": {
+      "pending": "Waiting",
+      "running": "Extracting and indexing…",
+      "done": "Processed",
+      "skipped": "Text unchanged",
+      "error": "Failed"
+    }
+  },
+  "errors": {
+    "generic": "The operation failed.",
+    "format_unsupported": "This format is not supported.",
+    "no_extraction_strategy": "No extraction strategy is assigned to this format.",
+    "invalid_extension": "The file name has no valid extension.",
+    "file_type_mismatch": "The file content does not match its extension.",
+    "extractor_incompatible": "This strategy does not read this format.",
+    "file_missing": "No file received.",
+    "file_empty": "The file is empty.",
+    "file_too_large": "The file exceeds the allowed size.",
+    "file_protected": "The file is password-protected.",
+    "file_invalid": "The file is damaged or unreadable.",
+    "archive_limit_exceeded": "The unpacked file exceeds the allowed limits.",
+    "no_extractable_text": "The file contains no text.",
+    "ocr_required": "This document is scanned: OCR is needed to read it. It was not indexed.",
+    "extracted_text_too_large": "The extracted text is too large.",
+    "extraction_timeout": "The extraction took too long.",
+    "extraction_resource_limit": "The extraction needed too much memory or stopped.",
+    "extraction_failed": "The extraction failed on this file.",
+    "extraction_strategy_not_found": "This extraction strategy no longer exists.",
+    "extraction_strategy_disabled": "This extraction strategy is disabled.",
+    "extraction_strategy_slug_conflict": "A strategy already has this name in this scope.",
+    "extraction_strategy_in_use": "This strategy is still assigned to an extension.",
+    "extraction_binding_not_found": "This assignment no longer exists.",
+    "extractor_disabled": "The extractor for this format is disabled.",
+    "extractor_not_installed": "The extractor for this format is not installed.",
+    "unknown_chunking_strategy": "This chunking strategy no longer exists."
+  }
+}

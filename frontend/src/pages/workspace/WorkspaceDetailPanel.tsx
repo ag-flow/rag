@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { WorkspaceDetailTab } from "./WorkspaceDetailTab";
 import { WorkspaceSourcesTab } from "./WorkspaceSourcesTab";
+import { WorkspaceFilesTab } from "./WorkspaceFilesTab";
 import { WorkspaceJobsTab } from "./WorkspaceJobsTab";
 import { WorkspaceChunkingTab } from "./WorkspaceChunkingTab";
 import { WorkspaceSearchTab } from "./WorkspaceSearchTab";
@@ -71,6 +72,7 @@ export function WorkspaceDetailPanel({ name }: Props) {
           <TabsTrigger value="sources">
             {t("tabs.sources", { count: ws.sources_count })}
           </TabsTrigger>
+          <TabsTrigger value="files">{t("tabs.files")}</TabsTrigger>
           <TabsTrigger value="search">{t("tabs.search")}</TabsTrigger>
           <TabsTrigger value="search-test">{t("tabs.search_test")}</TabsTrigger>
           <TabsTrigger value="webhooks">{t("webhooks.tab")}</TabsTrigger>
@@ -81,6 +83,9 @@ export function WorkspaceDetailPanel({ name }: Props) {
         </TabsContent>
         <TabsContent value="sources" className="pt-4">
           <WorkspaceSourcesTab name={ws.name} enabled={activeTab === "sources"} />
+        </TabsContent>
+        <TabsContent value="files" className="pt-4">
+          <WorkspaceFilesTab name={ws.name} />
         </TabsContent>
         <TabsContent value="jobs" className="pt-4">
           <WorkspaceJobsTab name={ws.name} enabled={activeTab === "jobs"} />

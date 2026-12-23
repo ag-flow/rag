@@ -39,6 +39,7 @@ function SourceBadge({ source }: { source: JobSource }) {
 
 const statusVariant: Record<Job["status"], "default" | "secondary" | "destructive"> = {
   done: "default",
+  skipped: "secondary",
   pending: "secondary",
   running: "secondary",
   error: "destructive",
@@ -47,13 +48,21 @@ const statusVariant: Record<Job["status"], "default" | "secondary" | "destructiv
 
 const statusDotClass: Record<Job["status"], string> = {
   done: "bg-emerald-500",
+  skipped: "bg-slate-300",
   pending: "bg-slate-400",
   running: "bg-sky-500",
   error: "bg-rose-500",
   rejected: "bg-rose-600",
 };
 
-const JOB_STATUSES: Job["status"][] = ["pending", "running", "done", "error", "rejected"];
+const JOB_STATUSES: Job["status"][] = [
+  "pending",
+  "running",
+  "done",
+  "skipped",
+  "error",
+  "rejected",
+];
 
 function StatusBadge({ status }: { status: Job["status"] }) {
   const { t } = useTranslation("push");
