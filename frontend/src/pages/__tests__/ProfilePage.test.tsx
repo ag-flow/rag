@@ -75,4 +75,17 @@ describe("ProfilePage", () => {
     });
     expect(screen.getByText(/la clé de possession est figée sur votre compte/)).toBeInTheDocument();
   });
+
+  it("n'écrase pas la saisie en cours quand le profil est relu", async () => {
+    renderWithProviders(<ProfilePage />);
+    await screen.findByText("gael");
+    fireEvent.change(screen.getByDisplayValue("gael@corp.example"), {
+      target: { value: "en-cours@corp.example" },
+    });
+
+    getProfile.mockResolvedValue({ username: "gael-relu", email: "x@corp.example", identity: "g" });
+    window.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText("gael-relu")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("en-cours@corp.example")).toBeInTheDocument();
+  });
 });
