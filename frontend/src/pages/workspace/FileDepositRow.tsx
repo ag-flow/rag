@@ -28,14 +28,14 @@ export function FileDepositRow({ workspace, deposit }: Props) {
         <span className="min-w-0 flex-1 truncate font-medium text-slate-900">
           {deposit.fileName}
         </span>
-        <span role="status" className="flex items-center gap-2">
+        <div role="status" className="flex items-center gap-2">
           {running && (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden="true" />
           )}
           <Badge variant={status === "error" ? "destructive" : "secondary"}>
             {t(`upload.status.${status}`)}
           </Badge>
-        </span>
+        </div>
       </div>
       {isError && <p className="text-xs text-red-700">{t("upload.follow_error")}</p>}
       {report && <ExtractionReportView report={report} />}

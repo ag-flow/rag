@@ -63,7 +63,7 @@ export function WorkspaceDetailPanel({ name }: Props) {
         onDelete={() => setOpenDialog("delete")}
       />
       <Tabs value={activeTab} onValueChange={setActiveTab} className="px-6 py-4">
-        <TabsList>
+        <TabsList className="flex-wrap [&>button]:whitespace-nowrap">
           <TabsTrigger value="detail">{t("tabs.detail")}</TabsTrigger>
           <TabsTrigger value="chunking">{t("tabs.chunking")}</TabsTrigger>
           <TabsTrigger value="triggers">{t("tabs.triggers")}</TabsTrigger>

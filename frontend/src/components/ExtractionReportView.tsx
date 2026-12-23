@@ -23,14 +23,14 @@ export function ExtractionReportView({ report }: Props) {
   const metadata = Object.entries(report.metadata ?? {}).filter(([, value]) => value !== null);
   return (
     <div className="space-y-1 text-xs text-slate-600">
-      <p className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Badge variant={report.status === "complete" ? "secondary" : "outline"}>
           {t(`report.status.${report.status}`)}
         </Badge>
         <span className="font-mono">
           {report.extractor} {report.extractor_version}
         </span>
-      </p>
+      </div>
       {report.status === "no_text" && <p>{t("report.no_text_help")}</p>}
       {(report.notices ?? []).map((notice) => (
         <p key={notice.code} className="text-amber-700">
