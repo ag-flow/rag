@@ -163,3 +163,66 @@ async def test_invalid_provider_falls_back_to_one(monkeypatch: pytest.MonkeyPatc
     assert _worker(0)._max_jobs() == 1
     assert _worker(None)._max_jobs() == 1
     assert _worker(3)._max_jobs() == 3
+
+
+@pytest.mark.usefixtures("maintenance_mocks")
+@pytest.mark.asyncio
+async def test_finished_job_frees_its_slot_without_waiting_next_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Avec un cycle de 30 s et 1 slot, trois jobs courts s'enchaînent aussitôt,
+    sans rejouer la planification à chaque fin de job."""
+    schedule = AsyncMock()
+    done: list[str] = []
+    all_done = asyncio.Event()
+
+    async def _execute(*, job: MagicMock, **_: object) -> None:
+        done.append(job.job_id)
+        if len(done) == 3:
+            all_done.set()
+
+    jobs = [MagicMock(job_id="a"), MagicMock(job_id="b"), MagicMock(job_id="c")]
+    monkeypatch.setattr(worker_mod, "schedule_due_sources", schedule)
+    monkeypatch.setattr(
+        worker_mod, "pick_next_pending_job", AsyncMock(side_effect=[*jobs, None, None])
+    )
+    monkeypatch.setattr(worker_mod, "execute_picked_job", _execute)
+
+    w = _worker(1)
+    await w.start()
+    await asyncio.wait_for(all_done.wait(), timeout=2)
+    await w.stop(stop_timeout=2)
+    assert done == ["a", "b", "c"]
+    assert schedule.await_count == 1
+
+
+@pytest.mark.usefixtures("maintenance_mocks")
+@pytest.mark.asyncio
+async def test_refill_error_does_not_kill_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Une base injoignable au remplissage hors cycle : le cycle suivant reprend."""
+    done: list[str] = []
+    recovered = asyncio.Event()
+
+    async def _execute(*, job: MagicMock, **_: object) -> None:
+        done.append(job.job_id)
+        if job.job_id == "b":
+            recovered.set()
+
+    picks = [MagicMock(job_id="a"), ConnectionError("db"), MagicMock(job_id="b")]
+    pending = iter(picks)
+
+    async def _pick(_pool: object) -> object:
+        item = next(pending, None)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(worker_mod, "pick_next_pending_job", _pick)
+    monkeypatch.setattr(worker_mod, "execute_picked_job", _execute)
+
+    w = _worker(1)
+    w._poll_interval = 0.05  # type: ignore[assignment]
+    await w.start()
+    await asyncio.wait_for(recovered.wait(), timeout=2)
+    await w.stop(stop_timeout=2)
+    assert done == ["a", "b"]

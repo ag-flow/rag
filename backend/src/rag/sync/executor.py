@@ -55,6 +55,8 @@ async def pick_next_pending_job(
       - priorité aux propriétaires (owner_id du workspace, NULL = bucket
         « partagé ») qui n'ont AUCUN job en cours — le gros reindex d'un
         utilisateur ne bloque pas le push d'un autre ;
+      - jobs jamais échoués d'abord : quelques documents que le service de
+        vectorisation refuse ne doivent pas retenir toute la file ;
       - FIFO (created_at) à l'intérieur d'un même niveau de priorité.
 
     Retourne `None` si aucun job éligible. Sinon retourne un `JobToProcess`
@@ -91,6 +93,9 @@ async def pick_next_pending_job(
                         SELECT 1 FROM running_owners ro
                         WHERE ro.owner_id IS NOT DISTINCT FROM w.owner_id
                     ),
+                    -- `retry_after` plutôt que `retry_count` : la reprise après
+                    -- crash incrémente `retry_count` sans qu'il y ait eu échec.
+                    j.retry_after IS NOT NULL,
                     j.created_at
                 LIMIT 1
                 FOR UPDATE OF j SKIP LOCKED

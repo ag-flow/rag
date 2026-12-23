@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
@@ -45,7 +44,8 @@ class SyncWorker:
       2. remplissage des slots : pick séquentiel (équité par owner, un job
          par workspace — voir pick_next_pending_job) puis exécution en tasks
          asyncio concurrentes, jusqu'à `max_jobs_provider()` jobs en vol
-      3. asyncio.sleep(poll_interval_seconds)
+      3. attente du cycle suivant — chaque fin de job re-remplit son slot
+         aussitôt, sinon la file avancerait d'un job par slot et par cycle
 
     Parallélisme (feature a9719d13) : N slots globaux dans CE process — les
     picks restent séquentiels dans la boucle (l'ordonnancement équitable lit
@@ -99,18 +99,22 @@ class SyncWorker:
         self._job_tasks: set[asyncio.Task[None]] = set()
         self._task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
+        # Signale une fin de job (slot libre) ou une demande d'arrêt.
+        self._wake_event = asyncio.Event()
 
     async def start(self) -> None:
         """Démarre la task de fond. No-op si déjà démarrée."""
         if self._task is not None and not self._task.done():
             return
         self._stop_event.clear()
+        self._wake_event.clear()
         self._task = asyncio.create_task(self._run(), name="sync-worker")
         log.info("sync.worker.started", poll_interval=self._poll_interval)
 
     async def stop(self, *, stop_timeout: float = 10.0) -> None:
         """Demande l'arrêt et attend la task + les jobs en vol. Idempotent."""
         self._stop_event.set()
+        self._wake_event.set()
         if self._task is None:
             return
         pending = {self._task, *self._job_tasks}
@@ -217,6 +221,9 @@ class SyncWorker:
                 return
             task = asyncio.create_task(self._run_job(job), name=f"sync-job-{job.job_id}")
             self._job_tasks.add(task)
+            # Callback et non fin de `_run_job` : `_fill_slots` ne libère le slot
+            # que si la task est `done()`, ce qu'elle n'est pas encore de l'intérieur.
+            task.add_done_callback(lambda _task: self._wake_event.set())
 
     async def _cycle(self) -> None:
         """Un cycle : scheduling, remplissage des slots de jobs, entretiens."""
@@ -254,8 +261,30 @@ class SyncWorker:
             except Exception:
                 log.exception("sync.worker.cycle_error")
 
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(
-                    self._stop_event.wait(),
-                    timeout=self._poll_interval,
-                )
+            await self._refill_until_next_cycle()
+
+    async def _refill_until_next_cycle(self) -> None:
+        """Attend le cycle suivant en remplissant les slots dès qu'un job finit.
+
+        L'échéance est fixée à l'entrée : une rafale de jobs courts ne doit pas
+        repousser indéfiniment la planification et les entretiens du cycle."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._poll_interval
+        while not self._stop_event.is_set():
+            # Seule l'attente est bornée : interrompre un remplissage pourrait
+            # laisser en `running` un job pické que personne n'exécute.
+            try:
+                async with asyncio.timeout_at(deadline):
+                    await self._wake_event.wait()
+            except TimeoutError:
+                return
+            self._wake_event.clear()
+            if not self._stop_event.is_set():
+                await self._refill_slots()
+
+    async def _refill_slots(self) -> None:
+        """Remplissage hors cycle ; une erreur attend simplement le cycle suivant."""
+        try:
+            await self._fill_slots()
+        except Exception:
+            log.exception("sync.worker.refill_error")

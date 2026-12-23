@@ -149,3 +149,46 @@ async def test_picker_prefers_owner_without_running_job(
     assert str(result2.job_id) == str(pending_a)
 
     await _finish_jobs(session_pool, running_a, pending_a, pending_b)
+
+
+@pytest.mark.asyncio
+async def test_picker_serves_never_failed_jobs_before_failed_ones(
+    session_pool: asyncpg.Pool,
+) -> None:
+    """Un job déjà en échec, même plus ancien et arrivé à échéance, passe après
+    les jobs jamais tentés ; il est servi ensuite."""
+    await run_migrations(session_pool, MIGRATIONS_DIR)
+    ws_id, src_id = await _setup_ws_src_indexer(session_pool, "ws_pick_retry", owner_id="own_r")
+    failed = await _insert_job(session_pool, ws_id, src_id, "pending")
+    fresh = await _insert_job(session_pool, ws_id, src_id, "pending")
+    await session_pool.execute(
+        "UPDATE index_jobs SET retry_count=3, retry_after=now() - interval '1 minute' WHERE id=$1",
+        failed,
+    )
+
+    first = await pick_next_pending_job(session_pool)
+    assert first is not None
+    assert str(first.job_id) == str(fresh)
+    await _finish_jobs(session_pool, fresh)
+
+    second = await pick_next_pending_job(session_pool)
+    assert second is not None
+    assert str(second.job_id) == str(failed)
+    await _finish_jobs(session_pool, failed)
+
+
+@pytest.mark.asyncio
+async def test_picker_keeps_rank_of_job_requeued_after_crash(
+    session_pool: asyncpg.Pool,
+) -> None:
+    """Un job interrompu par un redémarrage n'a pas échoué : il garde son rang."""
+    await run_migrations(session_pool, MIGRATIONS_DIR)
+    ws_id, src_id = await _setup_ws_src_indexer(session_pool, "ws_pick_crash", owner_id="own_c")
+    interrupted = await _insert_job(session_pool, ws_id, src_id, "pending")
+    fresh = await _insert_job(session_pool, ws_id, src_id, "pending")
+    await session_pool.execute("UPDATE index_jobs SET retry_count=1 WHERE id=$1", interrupted)
+
+    result = await pick_next_pending_job(session_pool)
+    assert result is not None
+    assert str(result.job_id) == str(interrupted)
+    await _finish_jobs(session_pool, interrupted, fresh)
