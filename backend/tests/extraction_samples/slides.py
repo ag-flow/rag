@@ -5,6 +5,8 @@ from pydantic import Field
 from rag.extraction.contract import ExtractorConfig, ExtractorManifest, SourceFile
 from rag.extraction.document import ExtractedDocument, ExtractedSection
 
+SAMPLE_MODULE = "tests.extraction_samples.slides"
+
 
 class SlidesConfig(ExtractorConfig):
     include_notes: bool = True
@@ -28,10 +30,13 @@ class SlidesExtractor:
     def extract(self, source: SourceFile, config: ExtractorConfig) -> ExtractedDocument:
         lines = source.content.decode().splitlines()
         return ExtractedDocument(
-            source_format=source.extension,
+            source_format=source.extension.lstrip("."),
             extractor_slug=self.manifest.slug,
             extractor_version=self.manifest.version,
-            sections=tuple(ExtractedSection(kind="slide", content=line) for line in lines),
+            sections=tuple(
+                ExtractedSection(kind="slide", number=number, content=line)
+                for number, line in enumerate(lines, start=1)
+            ),
         )
 
     def healthcheck(self) -> None:

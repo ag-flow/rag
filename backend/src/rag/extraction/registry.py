@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import structlog
@@ -29,9 +29,10 @@ class ExtractorRegistry:
     """Extracteurs installés, figés au démarrage du service."""
 
     def __init__(
-        self, extractors: Sequence[Extractor], unavailable: Sequence[UnavailableModule] = ()
+        self, extractors: Mapping[str, Extractor], unavailable: Sequence[UnavailableModule] = ()
     ) -> None:
-        self._extractors = {e.manifest.slug: e for e in extractors}
+        self._modules = {e.manifest.slug: module for module, e in extractors.items()}
+        self._extractors = {e.manifest.slug: e for e in extractors.values()}
         self.unavailable = tuple(unavailable)
 
     def manifests(self) -> list[ExtractorManifest]:
@@ -45,6 +46,11 @@ class ExtractorRegistry:
         if extractor is None:
             raise ExtractorNotInstalledError(f"extracteur non installé : {slug!r}")
         return extractor
+
+    def module_of(self, slug: str) -> str:
+        """Module autorisé d'un extracteur, pour le recharger dans son processus."""
+        self.get(slug)
+        return self._modules[slug]
 
     def check_health(self, slug: str) -> None:
         extractor = self.get(slug)
@@ -65,22 +71,25 @@ def load_registry(modules: Sequence[str] = BUILTIN_MODULES) -> ExtractorRegistry
     unavailable: list[UnavailableModule] = []
     for module in modules:
         try:
-            extractor = _load_extractor(module)
+            extractor = load_extractor(module)
             slug = extractor.manifest.slug
-            if slug in extractors:
+            if slug in {e.manifest.slug for e in extractors.values()}:
                 raise ValueError(f"slug déjà enregistré : {slug!r}")
         except Exception as exc:
             log.error("extractor.load_failed", module=module, exc_info=True)
             unavailable.append(UnavailableModule(module=module, reason=type(exc).__name__))
             continue
-        extractors[slug] = extractor
+        extractors[module] = extractor
     log.info(
-        "extractor.registry_loaded", extractors=sorted(extractors), unavailable=len(unavailable)
+        "extractor.registry_loaded",
+        extractors=sorted(e.manifest.slug for e in extractors.values()),
+        unavailable=len(unavailable),
     )
-    return ExtractorRegistry(list(extractors.values()), unavailable)
+    return ExtractorRegistry(extractors, unavailable)
 
 
-def _load_extractor(module: str) -> Extractor:
+def load_extractor(module: str) -> Extractor:
+    """Importe UN module déjà autorisé et vérifie son `EXTRACTOR`."""
     candidate = getattr(importlib.import_module(module), "EXTRACTOR", None)
     if not isinstance(candidate, Extractor):
         raise TypeError(f"{module} n'expose pas d'EXTRACTOR conforme au contrat")

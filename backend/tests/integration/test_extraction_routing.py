@@ -17,11 +17,11 @@ from rag.services.extraction_bindings import set_binding
 from rag.services.extraction_catalog import set_extractor_enabled
 from rag.services.extraction_routing import load_extraction, resolve_strategy_id
 from rag.services.extraction_strategies import create_strategy, patch_strategy
-from tests.extraction_samples.slides import SlidesConfig, SlidesExtractor
+from tests.extraction_samples.slides import SAMPLE_MODULE, SlidesConfig, SlidesExtractor
 from tests.integration._workspace_seed import seed_workspace
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
-REGISTRY = ExtractorRegistry([SlidesExtractor()])
+REGISTRY = ExtractorRegistry({SAMPLE_MODULE: SlidesExtractor()})
 
 
 @pytest_asyncio.fixture
@@ -90,7 +90,7 @@ async def test_workspace_strategy_with_same_slug_overrides_params_only_there(
 async def test_resolve_without_binding_raises(conn: asyncpg.Connection, ws: UUID) -> None:
     await _strategy(conn, None, "Non associée")
     with pytest.raises(err.NoExtractionStrategyError):
-        await resolve_strategy_id(conn, workspace_id=ws, extension=".pptx")
+        await resolve_strategy_id(conn, workspace_id=ws, extension=".odp")
 
 
 async def test_explicit_strategy_of_another_workspace_is_unknown(
@@ -127,7 +127,7 @@ async def test_load_refuses_unusable_extractor(conn: asyncpg.Connection) -> None
     with pytest.raises(err.IncompatibleExtractorError):
         await load_extraction(conn, REGISTRY, strategy_id=strategy, extension=".pdf")
     with pytest.raises(err.ExtractorNotInstalledError):
-        await load_extraction(conn, ExtractorRegistry([]), strategy_id=strategy, extension=".pptx")
+        await load_extraction(conn, ExtractorRegistry({}), strategy_id=strategy, extension=".pptx")
     await set_extractor_enabled(conn, REGISTRY, slug="slides", enabled=False)
     with pytest.raises(err.ExtractorDisabledError):
         await load_extraction(conn, REGISTRY, strategy_id=strategy, extension=".pptx")

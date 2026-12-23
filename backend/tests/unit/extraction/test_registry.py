@@ -5,7 +5,7 @@ import pytest
 from rag.extraction.contract import SourceFile, validate_params
 from rag.extraction.errors import ExtractorNotInstalledError, ExtractorUnavailableError
 from rag.extraction.registry import BUILTIN_MODULES, ExtractorRegistry, load_registry
-from tests.extraction_samples.slides import SlidesExtractor
+from tests.extraction_samples.slides import SAMPLE_MODULE, SlidesExtractor
 
 SAMPLES = "tests.extraction_samples"
 
@@ -40,14 +40,14 @@ def test_load_registry_faulty_module_is_declared_and_others_survive(
 
 def test_get_unknown_slug_raises_not_installed() -> None:
     with pytest.raises(ExtractorNotInstalledError):
-        ExtractorRegistry([]).get("slides")
+        ExtractorRegistry({}).get("slides")
 
 
 def test_check_health_failure_hides_parser_details() -> None:
     extractor = SlidesExtractor()
     extractor.failure = RuntimeError("/usr/lib/libparser.so introuvable")
     with pytest.raises(ExtractorUnavailableError) as caught:
-        ExtractorRegistry([extractor]).check_health("slides")
+        ExtractorRegistry({SAMPLE_MODULE: extractor}).check_health("slides")
     assert "libparser" not in str(caught.value)
 
 

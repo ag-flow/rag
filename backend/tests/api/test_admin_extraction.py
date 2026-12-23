@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rag.extraction.registry import ExtractorRegistry, UnavailableModule
-from tests.extraction_samples.slides import SlidesExtractor
+from tests.extraction_samples.slides import SAMPLE_MODULE, SlidesExtractor
 
 BASE = "/api/admin/extraction"
 OTHER_OWNER = "a" * 64
@@ -63,11 +63,27 @@ class Api:
         )
 
 
+def _drop_default_catalog() -> None:
+    """Les associations livrées ne sont pas le sujet : chaque test pose les siennes."""
+
+    async def _run() -> None:
+        conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+        try:
+            await conn.execute("DELETE FROM extraction_extension_bindings")
+            await conn.execute("DELETE FROM extraction_strategies")
+        finally:
+            await conn.close()
+
+    asyncio.run(_run())
+
+
 @pytest.fixture
 def extractor(admin_client: TestClient) -> SlidesExtractor:
+    _drop_default_catalog()
     plugin = SlidesExtractor()
     admin_client.app.state.extractors = ExtractorRegistry(  # type: ignore[attr-defined]
-        [plugin], [UnavailableModule(module="rag.extraction.plugins.pdf", reason="ImportError")]
+        {SAMPLE_MODULE: plugin},
+        [UnavailableModule(module="rag.extraction.plugins.pdf", reason="ImportError")],
     )
     return plugin
 

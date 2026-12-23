@@ -67,3 +67,73 @@ class ExtractionStrategyInUseError(ExtractionError):
 
 class ExtractionBindingNotFoundError(ExtractionError):
     code = "extraction_binding_not_found"
+
+
+class UnsupportedFormatError(ExtractionError):
+    """Extension dont le service ne sait pas vérifier le contenu réel."""
+
+    code = "format_unsupported"
+
+
+class FileEmptyError(ExtractionError):
+    code = "file_empty"
+
+
+class FileTooLargeError(ExtractionError):
+    code = "file_too_large"
+
+
+class FileTypeMismatchError(ExtractionError):
+    """Contenu réel ou type déclaré incohérent avec l'extension."""
+
+    code = "file_type_mismatch"
+
+
+class FileProtectedError(ExtractionError):
+    code = "file_protected"
+
+
+class FileInvalidError(ExtractionError):
+    """Fichier corrompu ou illisible par le parseur."""
+
+    code = "file_invalid"
+
+
+class ArchiveLimitError(ExtractionError):
+    """Archive Office dont la décompression dépasserait les limites."""
+
+    code = "archive_limit_exceeded"
+
+
+class NoExtractableTextError(ExtractionError):
+    code = "no_extractable_text"
+
+
+class OcrRequiredError(ExtractionError):
+    code = "ocr_required"
+
+
+class ExtractedTextTooLargeError(ExtractionError):
+    code = "extracted_text_too_large"
+
+
+class ExtractionTimeoutError(ExtractionError):
+    code = "extraction_timeout"
+
+
+class ExtractionResourceLimitError(ExtractionError):
+    code = "extraction_resource_limit"
+
+
+class ExtractionFailedError(ExtractionError):
+    """Échec inattendu d'un extracteur ; le détail reste dans les journaux."""
+
+    code = "extraction_failed"
+
+
+def error_from_code(code: str, message: str) -> ExtractionError:
+    """Reconstruit l'erreur typée transmise par le processus d'extraction."""
+    for cls in ExtractionError.__subclasses__():
+        if cls.code == code:
+            return cls(message)
+    return ExtractionFailedError(message)

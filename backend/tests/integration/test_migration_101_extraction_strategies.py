@@ -26,6 +26,7 @@ _INSERT_BINDING = (
     "INSERT INTO extraction_extension_bindings (workspace_id, extension, strategy_id) "
     "VALUES ($1, $2, $3)"
 )
+_COUNT_OWNED = "SELECT count(*) FROM {} WHERE workspace_id IS NOT NULL"
 
 
 async def _chunking_snapshot(pool: asyncpg.Pool) -> dict[str, list[tuple[object, ...]]]:
@@ -64,8 +65,8 @@ async def test_workspace_deletion_cascades_despite_bound_strategy(
         with pytest.raises(asyncpg.ForeignKeyViolationError):
             await conn.execute("DELETE FROM extraction_strategies WHERE id = $1", strategy)
         await conn.execute("DELETE FROM workspaces WHERE id = $1", ws)
-        assert await conn.fetchval("SELECT count(*) FROM extraction_strategies") == 0
-        assert await conn.fetchval("SELECT count(*) FROM extraction_extension_bindings") == 0
+        assert await conn.fetchval(_COUNT_OWNED.format("extraction_strategies")) == 0
+        assert await conn.fetchval(_COUNT_OWNED.format("extraction_extension_bindings")) == 0
 
 
 async def test_uniqueness_is_per_scope(session_pool: asyncpg.Pool) -> None:
@@ -74,13 +75,13 @@ async def test_uniqueness_is_per_scope(session_pool: asyncpg.Pool) -> None:
         ws = await seed_workspace(conn, name="ws_m101")
         shared = await conn.fetchval(_INSERT_STRATEGY, None)
         await conn.execute(_INSERT_STRATEGY, ws)
-        await conn.execute(_INSERT_BINDING, None, ".pptx", shared)
-        await conn.execute(_INSERT_BINDING, ws, ".pptx", shared)
+        await conn.execute(_INSERT_BINDING, None, ".odp", shared)
+        await conn.execute(_INSERT_BINDING, ws, ".odp", shared)
         for scope in (None, ws):
             with pytest.raises(asyncpg.UniqueViolationError):
                 await conn.execute(_INSERT_STRATEGY, scope)
             with pytest.raises(asyncpg.UniqueViolationError):
-                await conn.execute(_INSERT_BINDING, scope, ".pptx", shared)
+                await conn.execute(_INSERT_BINDING, scope, ".odp", shared)
 
 
 @pytest.mark.parametrize("extension", ["pptx", ".PPTX", "../x", "."])
