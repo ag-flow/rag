@@ -79,6 +79,22 @@ class Settings(BaseSettings):
         "du .env principal qui, lui, porte les secrets critiques.",
     )
 
+    rag_upload_max_mb: int = Field(
+        default=25,
+        ge=1,
+        le=200,
+        description="Taille maximale d'un fichier déposé (docx, pptx, pdf, image), en Mo. "
+        "Le fichier est tenu en mémoire à l'acceptation puis au traitement.",
+    )
+    rag_extraction_timeout_seconds: int = Field(
+        default=120, ge=5, le=3600, description="Durée maximale d'extraction d'un fichier."
+    )
+    rag_extraction_memory_mb: int = Field(
+        default=1024,
+        ge=256,
+        description="Mémoire maximale d'un processus d'extraction, en Mo (un par job).",
+    )
+
     rag_load_gate_proc_root: Path = Field(
         default=Path("/proc"),
         description="Racine /proc de la MACHINE lue par le gate de charge "

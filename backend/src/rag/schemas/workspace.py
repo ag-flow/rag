@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
 
 _PATH_MAX_LEN = 1024
-_CONTENT_MAX_BYTES = 5 * 1024 * 1024  # 5 MB UTF-8
+CONTENT_MAX_BYTES = 5 * 1024 * 1024  # 5 MB UTF-8
 _SOURCE_URL_MAX_LEN = 2048
 
 
@@ -51,7 +51,7 @@ class PushRequest(BaseModel):
     @field_validator("content")
     @classmethod
     def _content_size(cls, v: str) -> str:
-        if len(v.encode("utf-8")) > _CONTENT_MAX_BYTES:
+        if len(v.encode("utf-8")) > CONTENT_MAX_BYTES:
             raise ValueError("content_too_large")
         return v
 

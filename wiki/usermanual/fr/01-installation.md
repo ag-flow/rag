@@ -69,6 +69,9 @@ cp .env.example .env
 | `SYNC_WORKER_POLL_INTERVAL_SECONDS` | `30` | Fréquence de scrutation des sources git (secondes) |
 | `SYNC_DEFAULT_INTERVAL_SECONDS` | `300` | Intervalle par défaut entre deux syncs d'une même source (secondes, min 60) |
 | `SYNC_REPOS_ROOT` | `/var/lib/rag/repos` | Répertoire de stockage des clones git locaux |
+| `RAG_UPLOAD_MAX_MB` | `25` | Taille maximale d'un fichier déposé, en Mo (max 200) |
+| `RAG_EXTRACTION_TIMEOUT_SECONDS` | `120` | Durée maximale d'extraction d'un fichier (secondes) |
+| `RAG_EXTRACTION_MEMORY_MB` | `1024` | Mémoire maximale d'un processus d'extraction, en Mo (un par job) |
 
 ### Bootstrap admin local (optionnel)
 

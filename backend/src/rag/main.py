@@ -18,6 +18,7 @@ from rag.api.admin_chunking_strategies import build_chunking_strategies_router
 from rag.api.admin_endpoint_sharing import router as admin_endpoint_sharing_router
 from rag.api.admin_events_producer import build_events_producer_router
 from rag.api.admin_extraction import router as admin_extraction_router
+from rag.api.admin_files import router as admin_files_router
 from rag.api.admin_git_credentials import router as admin_git_credentials_router
 from rag.api.admin_git_credentials import router_global as admin_git_creds_global_router
 from rag.api.admin_harpocrate_connect import router as admin_harpocrate_connect_router
@@ -69,6 +70,8 @@ from rag.db.migrations import run_migrations
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.workspace_migrations import apply_pending_for_all_workspaces
 from rag.extraction.registry import load_registry
+from rag.extraction.runner import FileExtraction
+from rag.extraction.sandbox import ExtractionLimits
 from rag.logging_setup import setup_logging
 from rag.secrets.client_provider import HarpocrateClientProvider
 from rag.secrets.resolver import SecretResolver
@@ -149,6 +152,14 @@ def build_app(
         app.state.git_sha = git_sha or os.environ.get("GIT_SHA", "unknown")
         app.state.environment = settings.environment
         app.state.extractors = load_registry()
+        app.state.file_extraction = FileExtraction(
+            registry=app.state.extractors,
+            limits=ExtractionLimits(
+                timeout_seconds=settings.rag_extraction_timeout_seconds,
+                memory_bytes=settings.rag_extraction_memory_mb * 1024 * 1024,
+            ),
+        )
+        app.state.upload_max_bytes = settings.rag_upload_max_mb * 1024 * 1024
 
         registry = WorkspacePoolRegistry(
             config_dsn=str(settings.database_url),
@@ -264,6 +275,7 @@ def build_app(
                 webhook_secret=webhook_secret,
                 load_gate=app.state.load_gate,
                 max_jobs_provider=app.state.admin_env.get_worker_max_jobs,
+                file_extraction=app.state.file_extraction,
             )
             await sync_worker.start()
             app.state.sync_worker = sync_worker
@@ -356,6 +368,7 @@ def build_app(
     app.include_router(build_chunking_strategies_router())
     app.include_router(build_chunking_preview_router())
     app.include_router(admin_extraction_router)
+    app.include_router(admin_files_router)
     app.include_router(build_auth_router())
     app.include_router(build_auth_methods_router())
     app.include_router(build_me_api_keys_router())

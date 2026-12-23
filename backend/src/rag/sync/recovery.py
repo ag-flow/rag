@@ -12,8 +12,8 @@ async def reset_stale_running_jobs(config_pool: asyncpg.Pool) -> int:
     Un job `running` au démarrage signifie que le worker a crashé entre
     `started_at` et `finished_at`.
 
-    Les jobs `push`/`delete` sont remis `pending` : leur ligne de payload
-    (`push_job_payloads`/`delete_job_payloads`) survit au crash et n'est
+    Les jobs `push`/`delete`/`file` sont remis `pending` : leur ligne de payload
+    (`push_`/`delete_`/`file_job_payloads`) survit au crash et n'est
     jamais purgée hors du `finally` normal de l'executor, donc un retry
     naturel est à la fois possible et nécessaire pour ne pas perdre le
     document (le hash-skip / la suppression par path protègent des
@@ -32,7 +32,7 @@ async def reset_stale_running_jobs(config_pool: asyncpg.Pool) -> int:
                 retry_count  = retry_count + 1,
                 retry_after  = NULL
             WHERE status = 'running'
-              AND triggered_by IN ('push', 'delete')
+              AND triggered_by IN ('push', 'delete', 'file')
             """
         )
         error_result = await conn.execute(
@@ -47,7 +47,7 @@ async def reset_stale_running_jobs(config_pool: asyncpg.Pool) -> int:
                     ELSE 0
                 END
             WHERE status = 'running'
-              AND triggered_by NOT IN ('push', 'delete')
+              AND triggered_by NOT IN ('push', 'delete', 'file')
             """
         )
     # asyncpg retourne "UPDATE N" — extraire N.

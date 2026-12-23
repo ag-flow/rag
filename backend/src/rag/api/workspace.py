@@ -8,11 +8,18 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
+from rag.api.file_upload import (
+    UPLOAD_ERRORS,
+    enqueue_file,
+    multipart_openapi,
+    read_upload,
+)
 from rag.auth.workspace_auth import (
     OwnerAuthContext,
     require_apikey_owner,
     resolve_apikey_write_workspace,
 )
+from rag.schemas.file_ingestion import WorkspaceFileOptions
 from rag.schemas.workspace import (
     DeleteAsyncResponse,
     DeleteRequest,
@@ -146,6 +153,42 @@ def build_workspace_router() -> APIRouter:
             content=body.model_dump(),
             status_code=202,
             headers={"X-Correlation-ID": correlation_id},
+        )
+
+    @router.post(
+        "/index/file",
+        status_code=202,
+        response_model=PushAsyncResponse,
+        tags=["apikey"],
+        summary="Indexer un fichier",
+        description="Dépose un fichier (Word, PowerPoint, PDF, image) pour extraction puis "
+        "indexation. Tout ce qui est vérifiable l'est avant la mise en file ; les erreurs "
+        "d'extraction se lisent ensuite sur le job (`GET /api/v1/jobs/{job_id}?workspace=…`, "
+        "`error_message` et `params.extraction`). Le fichier d'origine n'est pas conservé. "
+        "Même texte extrait et même indexeur → job `skipped`, sauf `force=true`.",
+        openapi_extra=multipart_openapi(WorkspaceFileOptions),
+        responses=UPLOAD_ERRORS,
+    )
+    async def index_file(
+        request: Request,
+        response: Response,
+        owner: OwnerAuthContext = Depends(require_apikey_owner),  # noqa: B008
+    ) -> PushAsyncResponse:
+        options, uploaded = await read_upload(
+            request, WorkspaceFileOptions, max_file_bytes=request.app.state.upload_max_bytes
+        )
+        request.state.ingestion_target = (options.workspace, options.path or uploaded.name)
+        auth = await resolve_apikey_write_workspace(
+            request, owner_id=owner.owner_id, scope=owner.scope, workspace=options.workspace
+        )
+        return await enqueue_file(
+            request,
+            response,
+            workspace=options.workspace,
+            workspace_id=auth.workspace_id,
+            owner_id=auth.owner_id,
+            uploaded=uploaded,
+            options=options,
         )
 
     @router.delete(

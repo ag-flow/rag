@@ -82,3 +82,12 @@ def test_vault_key_change_forgets_resolved_secret_values(wired_client: TestClien
     resolver._cache["${vault://k:chemin}"] = _CacheEntry(value="v", expires_at=1e12)
     app.state.harpocrate_vaults_service._invalidate_caches()
     assert resolver._cache == {}
+
+
+def test_sync_worker_receives_file_extraction(wired_client: TestClient) -> None:
+    """Sans ce branchement, tout fichier accepté échouerait dans le worker."""
+    app = wired_client.app
+    extraction = app.state.sync_worker._file_extraction
+    assert extraction.registry is app.state.extractors
+    assert extraction.limits.timeout_seconds == 120
+    assert extraction.limits.memory_bytes == 1024 * 1024 * 1024

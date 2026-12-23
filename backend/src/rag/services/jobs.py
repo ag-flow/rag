@@ -162,7 +162,7 @@ async def list_jobs_global(
         WHERE ($1::text IS NULL OR u.workspace_name = $1)
           AND ($2::text IS NULL OR u.status = $2)
           AND ($4::text IS NULL OR (
-              ($4 = 'rest_api' AND u.triggered_by IN ('push', 'reindex_document', 'delete'))
+              ($4 = 'rest_api' AND u.triggered_by IN ('push', 'file', 'reindex_document', 'delete'))
               OR ($4 = 'webhook' AND u.triggered_by = 'webhook')
               OR ($4 = 'git' AND u.source_id IS NOT NULL AND u.triggered_by <> 'webhook')
               OR ($4 = 'admin' AND u.source_id IS NULL
@@ -249,7 +249,7 @@ async def list_job_files(
 _ADMIN_TRIGGERS = frozenset(
     {"manual", "reindex_indexer_change", "reindex_chunking_change", "rebuild_lexical_index"}
 )
-_REST_TRIGGERS = frozenset({"push", "reindex_document", "delete"})
+_REST_TRIGGERS = frozenset({"push", "file", "reindex_document", "delete"})
 
 
 def _job_source(triggered_by: str, source_id: Any) -> str:

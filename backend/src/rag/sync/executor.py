@@ -11,11 +11,13 @@ import asyncpg
 import structlog
 
 from rag.db.path_strategies import upsert_strategies_batch
+from rag.extraction.runner import FileExtraction
 from rag.indexer.protocol import IndexerProtocol
 from rag.schemas.sync import ChangeSet, JobToProcess
 from rag.secrets.refs import build_ref, is_vault_ref
 from rag.secrets.resolver import VaultLookupFailed
 from rag.services.circuit_breaker import open_circuit
+from rag.services.file_ingestion import JOB_TRIGGER
 from rag.services.job_log_bus import JobLogBus
 from rag.services.webhook_dispatch import dispatch_webhooks
 from rag.sync.error_classifier import classify_indexer_error
@@ -29,6 +31,11 @@ from rag.sync.git_ops import (
     list_all_files,
     pull,
     sanitize_git_output,
+)
+from rag.sync.job_payloads import (
+    DocumentPayload,
+    db_purge_payload,
+    resolve_job_document,
 )
 from rag.sync.repo_storage import RepoStorage
 from rag.sync.strategy_config import parse_strategy_file
@@ -263,6 +270,141 @@ async def _reschedule_job(
     )
 
 
+async def _finish_job(
+    config_pool: asyncpg.Pool, job: JobToProcess, *, status: str, files_changed: int
+) -> None:
+    await config_pool.execute(
+        """
+        UPDATE index_jobs
+        SET status=$2, finished_at=now(), files_changed=$3,
+            duration_ms=CASE
+                WHEN started_at IS NOT NULL THEN
+                    EXTRACT(MILLISECONDS FROM (now() - started_at))::int
+                ELSE 0
+            END
+        WHERE id=$1
+        """,
+        job.job_id,
+        status,
+        files_changed,
+    )
+
+
+async def _finish_without_text(
+    config_pool: asyncpg.Pool, indexer: IndexerProtocol, job: JobToProcess, path: str
+) -> int:
+    """Fichier reconnu mais sans texte (image) : rien n'est indexé.
+
+    Un contenu déjà indexé sous ce chemin est retiré : le garder laisserait la
+    recherche répondre avec un document que ce fichier vient de remplacer."""
+    replaced = await config_pool.fetchval(
+        "SELECT 1 FROM indexed_documents WHERE workspace_id=$1 AND path=$2",
+        job.workspace_id,
+        path,
+    )
+    if replaced:
+        await indexer.delete_file(workspace_id=job.workspace_id, path=path)
+    files_changed = 1 if replaced else 0
+    await _finish_job(config_pool, job, status="done", files_changed=files_changed)
+    return files_changed
+
+
+def _content_hash(content: str) -> str:
+    return "sha256:" + sha256(content.encode("utf-8")).hexdigest()
+
+
+async def _skip_unchanged(
+    config_pool: asyncpg.Pool, job: JobToProcess, document: DocumentPayload, content: str
+) -> bool:
+    """Clôt le job en `skipped` si le contenu ET l'indexeur sont inchangés.
+
+    Un changement d'indexeur (provider/modèle) invalide les vecteurs stockés
+    (espaces vectoriels incompatibles) : il faut ré-indexer (BUG-032). `force`
+    (ré-évaluation explicite) court-circuite le dedup : stratégie ou modèle
+    changé, on re-chunke même à contenu identique."""
+    if document.force:
+        return False
+    existing = await config_pool.fetchrow(
+        "SELECT content_hash, indexer_used FROM indexed_documents "
+        "WHERE workspace_id=$1 AND path=$2",
+        job.workspace_id,
+        document.path,
+    )
+    if (
+        existing is None
+        or existing["content_hash"] != _content_hash(content)
+        or existing["indexer_used"] != job.indexer_used
+    ):
+        return False
+    await _finish_job(config_pool, job, status="skipped", files_changed=0)
+    return True
+
+
+async def _index_document(
+    *,
+    job: JobToProcess,
+    document: DocumentPayload,
+    content: str,
+    config_pool: asyncpg.Pool,
+    indexer: IndexerProtocol,
+    client_provider: _ClientProviderProtocol,
+) -> list[dict]:
+    """Indexe puis enrichit un document ; rend les enrichissements produits."""
+    enrichment_results: list[dict] = []
+    content_hash = _content_hash(content)
+    outcome = await indexer.index_file(
+        workspace_id=job.workspace_id,
+        path=document.path,
+        content=content,
+        content_hash=content_hash,
+        indexer_used=job.indexer_used,
+        title=document.title,
+        strategy_id=document.strategy_id,
+        source_url=document.source_url,
+        # Document poussé = pas de source git re-clonable : on conserve
+        # le contenu brut pour que la réindexation soit rejouable.
+        store_source=True,
+    )
+    # Observabilité : fige sur le job la stratégie EFFECTIVEMENT
+    # appliquée (cascade slug > trigger > défaut workspace) et le nombre
+    # de chunks produits — comparables à la demande (params.strategy).
+    await config_pool.execute(
+        """
+        UPDATE index_jobs
+        SET params = COALESCE(params, '{}'::jsonb) || jsonb_build_object(
+            'executed_strategy', $2::text, 'chunks_created', $3::int)
+        WHERE id = $1
+        """,
+        job.job_id,
+        outcome.strategy,
+        outcome.chunks,
+    )
+
+    # Enrichissements LLM post-indexation
+    try:
+        from rag.services.enrichments import run_enrichments
+
+        async with config_pool.acquire() as _enrich_conn:
+            _enrichments = await run_enrichments(
+                conn=_enrich_conn,
+                indexer=indexer,
+                workspace_id=str(job.workspace_id),
+                workspace_name=job.workspace_name,
+                path=document.path,
+                content=content,
+                content_hash=content_hash,
+                vault_svc=client_provider,
+                client_provider=client_provider,
+                config_pool=config_pool,
+            )
+            enrichment_results.extend(_enrichments)
+    except Exception as _exc:
+        log.warning("sync.executor.enrichment_failed", path=document.path, error=str(_exc))
+
+    await _finish_job(config_pool, job, status="done", files_changed=1)
+    return enrichment_results
+
+
 async def _execute_push_job(
     *,
     job: JobToProcess,
@@ -271,6 +413,7 @@ async def _execute_push_job(
     webhook_secret: str | None,
     resolver: _ResolverProtocol | None,
     client_provider: _ClientProviderProtocol,
+    file_extraction: FileExtraction | None = None,
 ) -> None:
     jid = str(job.job_id)
     final_status = "error"
@@ -281,116 +424,21 @@ async def _execute_push_job(
     enrichment_results: list[dict] = []
 
     try:
-        row = await config_pool.fetchrow(
-            "SELECT path, content, title, strategy_id, force, source_url "
-            "FROM push_job_payloads WHERE job_id=$1",
-            job.job_id,
-        )
-        if row is None:
-            raise RuntimeError(f"push_job_payloads not found for job {jid}")
-
-        path, content = row["path"], row["content"]
-        title = row["title"]
-        strategy_id = row["strategy_id"]
-        force = bool(row["force"])
-        source_url = row["source_url"]
-        content_hash = "sha256:" + sha256(content.encode("utf-8")).hexdigest()
-
-        existing = await config_pool.fetchrow(
-            "SELECT content_hash, indexer_used FROM indexed_documents "
-            "WHERE workspace_id=$1 AND path=$2",
-            job.workspace_id,
-            path,
-        )
-
-        # On ne skip que si le contenu ET l'indexeur (provider/modèle) sont
-        # inchangés : un changement d'indexeur invalide les vecteurs stockés
-        # (espaces vectoriels incompatibles), il faut ré-indexer (BUG-032).
-        # `force` (ré-évaluation explicite) court-circuite le dedup : on
-        # re-chunke/re-embed même à contenu identique (stratégie/modèle changé).
-        if (
-            not force
-            and existing is not None
-            and existing["content_hash"] == content_hash
-            and existing["indexer_used"] == job.indexer_used
-        ):
-            await config_pool.execute(
-                """
-                UPDATE index_jobs
-                SET status='skipped', finished_at=now(),
-                    duration_ms=CASE
-                        WHEN started_at IS NOT NULL THEN
-                            EXTRACT(MILLISECONDS FROM (now() - started_at))::int
-                        ELSE 0
-                    END
-                WHERE id=$1
-                """,
-                job.job_id,
-            )
+        document = await resolve_job_document(config_pool, job, file_extraction)
+        if document.content is None:
+            files_changed = await _finish_without_text(config_pool, indexer, job, document.path)
+            final_status = "done"
+        elif await _skip_unchanged(config_pool, job, document, document.content):
             final_status = "skipped"
             files_skipped = 1
         else:
-            outcome = await indexer.index_file(
-                workspace_id=job.workspace_id,
-                path=path,
-                content=content,
-                content_hash=content_hash,
-                indexer_used=job.indexer_used,
-                title=title,
-                strategy_id=strategy_id,
-                source_url=source_url,
-                # Document poussé = pas de source git re-clonable : on conserve
-                # le contenu brut pour que la réindexation soit rejouable.
-                store_source=True,
-            )
-            # Observabilité : fige sur le job la stratégie EFFECTIVEMENT
-            # appliquée (cascade slug > trigger > défaut workspace) et le nombre
-            # de chunks produits — comparables à la demande (params.strategy).
-            await config_pool.execute(
-                """
-                UPDATE index_jobs
-                SET params = COALESCE(params, '{}'::jsonb) || jsonb_build_object(
-                    'executed_strategy', $2::text, 'chunks_created', $3::int)
-                WHERE id = $1
-                """,
-                job.job_id,
-                outcome.strategy,
-                outcome.chunks,
-            )
-
-            # Enrichissements LLM post-indexation
-            try:
-                from rag.services.enrichments import run_enrichments
-
-                async with config_pool.acquire() as _enrich_conn:
-                    _enrichments = await run_enrichments(
-                        conn=_enrich_conn,
-                        indexer=indexer,
-                        workspace_id=str(job.workspace_id),
-                        workspace_name=job.workspace_name,
-                        path=path,
-                        content=content,
-                        content_hash=content_hash,
-                        vault_svc=client_provider,
-                        client_provider=client_provider,
-                        config_pool=config_pool,
-                    )
-                    enrichment_results.extend(_enrichments)
-            except Exception as _exc:
-                log.warning("sync.executor.enrichment_failed", path=path, error=str(_exc))
-
-            await config_pool.execute(
-                """
-                UPDATE index_jobs
-                SET status='done', finished_at=now(), files_changed=1,
-                    duration_ms=CASE
-                        WHEN started_at IS NOT NULL THEN
-                            EXTRACT(MILLISECONDS FROM (now() - started_at))::int
-                        ELSE 0
-                    END
-                WHERE id=$1
-                """,
-                job.job_id,
+            enrichment_results = await _index_document(
+                job=job,
+                document=document,
+                content=document.content,
+                config_pool=config_pool,
+                indexer=indexer,
+                client_provider=client_provider,
             )
             final_status = "done"
             files_changed = 1
@@ -436,9 +484,7 @@ async def _execute_push_job(
     finally:
         if final_status != "retrying":
             try:
-                await config_pool.execute(
-                    "DELETE FROM push_job_payloads WHERE job_id=$1", job.job_id
-                )
+                await db_purge_payload(config_pool, job)
             except Exception:
                 log.warning("push_job.payload_cleanup_failed", job_id=jid)
 
@@ -658,6 +704,7 @@ async def execute_next_pending_job(
     client_provider: _ClientProviderProtocol,
     job_log_bus: JobLogBus | None = None,
     webhook_secret: str | None = None,
+    file_extraction: FileExtraction | None = None,
 ) -> bool:
     """Picke 1 job pending + exécute le pipeline complet.
 
@@ -680,6 +727,7 @@ async def execute_next_pending_job(
         client_provider=client_provider,
         job_log_bus=job_log_bus,
         webhook_secret=webhook_secret,
+        file_extraction=file_extraction,
     )
     return True
 
@@ -694,13 +742,14 @@ async def execute_picked_job(
     client_provider: _ClientProviderProtocol,
     job_log_bus: JobLogBus | None = None,
     webhook_secret: str | None = None,
+    file_extraction: FileExtraction | None = None,
 ) -> None:
     """Exécute un job déjà pické (status=running) : dispatch par type +
     machinerie retry/backoff/circuit-breaker. Le pick est séparé pour que le
     worker parallèle picke séquentiellement (ordonnancement équitable sans
     course) et exécute en tasks concurrentes."""
     try:
-        if job.triggered_by in ("push", "reindex_document"):
+        if job.triggered_by in ("push", "reindex_document", JOB_TRIGGER):
             await _execute_push_job(
                 job=job,
                 config_pool=config_pool,
@@ -708,6 +757,7 @@ async def execute_picked_job(
                 webhook_secret=webhook_secret,
                 resolver=resolver,
                 client_provider=client_provider,
+                file_extraction=file_extraction,
             )
         elif job.triggered_by == "rebuild_lexical_index":
             await _execute_rebuild_lexical_job(job=job, config_pool=config_pool)
