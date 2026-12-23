@@ -1,0 +1,17 @@
+# Rejoue la suite chaque nuit. Matérialise l'exigence « exécution récurrente
+# de la suite DB » (epic Finitions) : la base Postgres+pgvector est recréée à
+# chaque run, toute dérive de schéma ou de migration casse ici plutôt qu'en
+# silence.
+
+name: Tests (nuit)
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # heure creuse UTC
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
