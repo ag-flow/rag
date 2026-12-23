@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import socket
 from pathlib import Path
+from types import SimpleNamespace
 
 import asyncpg
 import pytest
 
 from rag.api.errors import ReservedHeader, WebhookNotFound
 from rag.db.migrations import run_migrations
+from rag.services import webhook_validation
 from rag.services.webhooks import (
     create_webhook,
     delete_webhook,
@@ -16,6 +19,18 @@ from rag.services.webhooks import (
 from tests.integration._workspace_seed import seed_workspace
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
+
+
+@pytest.fixture(autouse=True)
+def _public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Résout tout nom vers une adresse publique, sans réseau.
+
+    Seul le nom `socket` du module est remplacé : le vrai sert à asyncpg.
+    """
+    answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+    monkeypatch.setattr(
+        webhook_validation, "socket", SimpleNamespace(getaddrinfo=lambda *_args: answer)
+    )
 
 
 @pytest.fixture

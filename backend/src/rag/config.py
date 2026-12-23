@@ -60,6 +60,15 @@ class Settings(BaseSettings):
         "la déclaration est propre à chaque instance Harpocrate.",
     )
 
+    rag_mcp_resource: str | None = Field(
+        default=None,
+        pattern=r"^https?://[^\s\"]+$",
+        description="Identifiant de ressource de la surface MCP : l'audience (`aud`) "
+        "exigée des jetons de l'IdP et le `resource` des métadonnées RFC 9728. "
+        "Vide = `<url publique>/mcp`. Valeur de configuration, jamais dérivée de "
+        "l'IdP : c'est le mapper d'audience côté IdP qui doit la reproduire.",
+    )
+
     rag_local_session_ttl_seconds: int = Field(default=28800, ge=60)
 
     rag_admin_env_file: Path = Field(
@@ -68,6 +77,22 @@ class Settings(BaseSettings):
         "(RAG_OIDC_CLIENT_SECRET, RAG_LOCAL_AUTH_DISABLED). Inscriptible par le "
         "backend, relu à chaud, éditable à la main pour le break-glass. Distinct "
         "du .env principal qui, lui, porte les secrets critiques.",
+    )
+
+    rag_upload_max_mb: int = Field(
+        default=25,
+        ge=1,
+        le=200,
+        description="Taille maximale d'un fichier déposé (docx, pptx, pdf, image), en Mo. "
+        "Le fichier est tenu en mémoire à l'acceptation puis au traitement.",
+    )
+    rag_extraction_timeout_seconds: int = Field(
+        default=120, ge=5, le=3600, description="Durée maximale d'extraction d'un fichier."
+    )
+    rag_extraction_memory_mb: int = Field(
+        default=1024,
+        ge=256,
+        description="Mémoire maximale d'un processus d'extraction, en Mo (un par job).",
     )
 
     rag_load_gate_proc_root: Path = Field(

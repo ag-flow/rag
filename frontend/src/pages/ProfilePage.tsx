@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -8,15 +8,12 @@ import { Label } from "@/components/ui/label";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { useToast } from "@/hooks/useToast";
 import { applyDensity, getStoredDensity, type Density } from "@/lib/density";
-import { profileApi } from "@/lib/profile";
+import { profileApi, type Profile } from "@/lib/profile";
 
 /** Profil utilisateur : email (pivot d'identité, matching OIDC) + GUID
  *  d'identité (matching OBO des appels MCP faits « en mon nom »). */
 export function ProfilePage() {
   const { t } = useTranslation("profile");
-  const { toast } = useToast();
-  const qc = useQueryClient();
-
   const {
     data: profile,
     isLoading,
@@ -26,19 +23,28 @@ export function ProfilePage() {
     queryFn: profileApi.get,
   });
 
-  const [email, setEmail] = useState("");
-  const [identity, setIdentity] = useState("");
+  if (isLoading) return <LoadingSpinner />;
+  if (isError || !profile) {
+    return <p className="p-6 text-sm text-rose-600">{t("load_error")}</p>;
+  }
+  return <ProfileForm profile={profile} />;
+}
 
-  useEffect(() => {
-    if (profile) {
-      setEmail(profile.email);
-      setIdentity(profile.identity ?? "");
-    }
-  }, [profile]);
+/** Monté une fois le profil chargé : la saisie part de ses valeurs, et une
+ *  relecture en arrière-plan ne l'écrase pas. */
+function ProfileForm({ profile }: { profile: Profile }) {
+  const { t } = useTranslation("profile");
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [email, setEmail] = useState(profile.email);
+  const [identity, setIdentity] = useState(profile.identity ?? "");
 
   const save = useMutation({
     mutationFn: () => profileApi.update({ email, identity }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      // Le serveur peut normaliser ce qu'il enregistre.
+      setEmail(saved.email);
+      setIdentity(saved.identity ?? "");
       void qc.invalidateQueries({ queryKey: ["me", "profile"] });
       toast({ title: t("saved") });
     },
@@ -59,11 +65,6 @@ export function ProfilePage() {
     mutationFn: profileApi.generateIdentity,
     onSuccess: (r) => setIdentity(r.identity),
   });
-
-  if (isLoading) return <LoadingSpinner />;
-  if (isError || !profile) {
-    return <p className="p-6 text-sm text-rose-600">{t("load_error")}</p>;
-  }
 
   const emailChanged = email !== profile.email;
 

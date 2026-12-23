@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { ChunkingStrategiesPage } from "@/pages/ChunkingStrategiesPage";
 import { WorkspacesPage } from "@/pages/WorkspacesPage";
 import { ApiKeysPage } from "@/pages/ApiKeysPage";
+import { ExtractorsPage } from "@/pages/ExtractorsPage";
 import { HarpocrateVaultsPage } from "@/pages/HarpocrateVaultsPage";
 import { McpSearchPage } from "@/pages/McpSearchPage";
 import { ModelsPage } from "@/pages/ModelsPage";
@@ -23,6 +24,7 @@ export function AppRoutes() {
       <Route path="/models" element={<ModelsPage />} />
       <Route path="/prompts" element={<PromptsPage />} />
       <Route path="/chunking-strategies" element={<ChunkingStrategiesPage />} />
+      <Route path="/extractors" element={<ExtractorsPage />} />
       <Route path="/push" element={<PushActivityPage />} />
       <Route path="/mcp" element={<McpSearchPage />} />
       <Route path="/settings/profile" element={<ProfilePage />} />

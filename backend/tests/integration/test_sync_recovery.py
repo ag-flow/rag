@@ -72,3 +72,16 @@ async def test_reset_does_not_touch_pending_or_done(
     done_status = await session_pool.fetchval("SELECT status FROM index_jobs WHERE id=$1", done_id)
     assert pending_status == "pending"
     assert done_status == "done"
+
+
+async def test_reset_requeues_interrupted_document_reindex(session_pool: asyncpg.Pool) -> None:
+    await run_migrations(session_pool, MIGRATIONS_DIR)
+    async with session_pool.acquire() as conn:
+        ws_id = await seed_workspace(conn, name="ws_rec_reindex")
+        await conn.execute(
+            "INSERT INTO index_jobs (workspace_id, triggered_by, status, started_at) "
+            "VALUES ($1, 'reindex_document', 'running', now())",
+            ws_id,
+        )
+    await reset_stale_running_jobs(session_pool)
+    assert await session_pool.fetchval("SELECT status FROM index_jobs") == "pending"

@@ -24,6 +24,10 @@ dependencies = [
     "openai>=1.50",
     "cryptography>=43.0",
     "mcp>=1.27.2",
+    "python-docx>=1.1.2",
+    "python-pptx>=1.0.2",
+    "pdfminer-six>=20240706",
+    "pillow>=11",
 ]
 
 [dependency-groups]
@@ -85,7 +89,7 @@ warn_redundant_casts = true
 files = ["src/rag"]
 
 [[tool.mypy.overrides]]
-module = ["asyncpg.*", "pgvector.*"]
+module = ["asyncpg.*", "pgvector.*", "lxml.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

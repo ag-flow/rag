@@ -23,6 +23,7 @@ import frEventsProducer from "@/i18n/fr/events_producer.json";
 import frIntegration from "@/i18n/fr/integration.json";
 import frProfile from "@/i18n/fr/profile.json";
 import frProcessing from "@/i18n/fr/processing.json";
+import frExtraction from "@/i18n/fr/extraction.json";
 import frUsers from "@/i18n/fr/users.json";
 
 import enCommon from "@/i18n/en/common.json";
@@ -46,6 +47,7 @@ import enEventsProducer from "@/i18n/en/events_producer.json";
 import enIntegration from "@/i18n/en/integration.json";
 import enProfile from "@/i18n/en/profile.json";
 import enProcessing from "@/i18n/en/processing.json";
+import enExtraction from "@/i18n/en/extraction.json";
 import enUsers from "@/i18n/en/users.json";
 
 void i18n
@@ -76,6 +78,7 @@ void i18n
       "mcp",
       "profile",
       "processing",
+      "extraction",
       "users",
     ],
     defaultNS: "common",
@@ -102,6 +105,7 @@ void i18n
         mcp: frMcp,
         profile: frProfile,
         processing: frProcessing,
+        extraction: frExtraction,
         users: frUsers,
       },
       en: {
@@ -126,6 +130,7 @@ void i18n
         mcp: enMcp,
         profile: enProfile,
         processing: enProcessing,
+        extraction: enExtraction,
         users: enUsers,
       },
     },

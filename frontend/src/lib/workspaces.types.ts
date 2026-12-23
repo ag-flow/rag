@@ -107,6 +107,7 @@ export type Job = {
     | "webhook"
     | "manual"
     | "push"
+    | "file"
     | "schedule"
     | "reindex_indexer_change"
     | "reindex_chunking_change"
@@ -118,7 +119,7 @@ export type Job = {
   /** Instantané des paramètres de la demande (push/reindex) ; null pour git/admin. */
   params: Record<string, unknown> | null;
   // 'rejected' = demande d'ingestion refusée (aucun job) — cf. journal des rejets.
-  status: "pending" | "running" | "done" | "error" | "rejected";
+  status: "pending" | "running" | "done" | "skipped" | "error" | "rejected";
   files_changed: number;
   files_skipped: number;
   error_message: string | null;

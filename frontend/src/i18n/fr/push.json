@@ -26,6 +26,7 @@
     "pending": "En attente",
     "running": "En cours",
     "done": "Terminé",
+    "skipped": "Inchangé",
     "error": "Erreur",
     "rejected": "Rejeté"
   },

@@ -9,6 +9,7 @@ from typing import Protocol
 import asyncpg
 import structlog
 
+from rag.extraction.runner import FileExtraction
 from rag.indexer.protocol import IndexerProtocol
 from rag.schemas.sync import JobToProcess
 from rag.services.job_log_bus import JobLogBus
@@ -78,6 +79,7 @@ class SyncWorker:
         load_gate: LoadGate | None = None,
         max_jobs_provider: Callable[[], int] | None = None,
         clock: Callable[[], datetime] = _utcnow,
+        file_extraction: FileExtraction | None = None,
     ) -> None:
         self._config_pool = config_pool
         self._storage = storage
@@ -91,6 +93,7 @@ class SyncWorker:
         self._load_gate = load_gate
         self._max_jobs_provider = max_jobs_provider
         self._clock = clock
+        self._file_extraction = file_extraction
         self._gate_paused_since: datetime | None = None
         self._last_pause_log: datetime | None = None
         self._job_tasks: set[asyncio.Task[None]] = set()
@@ -194,6 +197,7 @@ class SyncWorker:
                 client_provider=self._client_provider,
                 job_log_bus=self._job_log_bus,
                 webhook_secret=self._webhook_secret,
+                file_extraction=self._file_extraction,
             )
         except Exception:
             log.exception("sync.worker.job_task_error", job_id=str(job.job_id))

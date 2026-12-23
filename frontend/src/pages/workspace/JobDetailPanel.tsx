@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useWorkspaceJobFiles } from "@/hooks/useWorkspaces";
+import { ExtractionReportView } from "@/components/ExtractionReportView";
+import { readExtractionReport } from "@/lib/extraction";
 import type { Job, JobFileEntry } from "@/lib/workspaces.types";
 
 interface Props {
@@ -28,6 +30,8 @@ export function JobDetailPanel({ name, job }: Props) {
   const { t } = useTranslation("workspace");
   const { data, isLoading, isError } = useWorkspaceJobFiles(name, job.id, true);
   const files = data?.files ?? [];
+  const report = readExtractionReport(job.params);
+  const params = Object.entries(job.params ?? {}).filter(([key]) => key !== "extraction");
   const hasError = job.status === "error" && job.error_message;
 
   return (
@@ -47,11 +51,17 @@ export function JobDetailPanel({ name, job }: Props) {
         </div>
       )}
 
-      {job.params && Object.keys(job.params).length > 0 && (
+      {report && (
+        <div className="mb-2">
+          <ExtractionReportView report={report} />
+        </div>
+      )}
+
+      {params.length > 0 && (
         <div className="mb-2">
           <p className="font-medium text-slate-700 mb-1">{t("jobs.detail.params")}</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-slate-600">
-            {Object.entries(job.params).map(([k, v]) => (
+            {params.map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="font-mono text-slate-500">{k}</dt>
                 <dd className="break-all font-mono">{String(v)}</dd>

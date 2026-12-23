@@ -16,6 +16,7 @@ interface Props {
 
 const statusVariant: Record<Job["status"], "default" | "secondary" | "destructive"> = {
   done: "default",
+  skipped: "secondary",
   pending: "secondary",
   running: "secondary",
   error: "destructive",

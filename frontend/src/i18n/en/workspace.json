@@ -23,6 +23,7 @@
   "tabs": {
     "detail": "Detail",
     "sources": "Git sources ({{count}})",
+    "files": "Files",
     "jobs": "Jobs",
     "model": "Model",
     "rerank": "Rerank",

@@ -5,10 +5,19 @@ from typing import Any
 
 import structlog
 
+from rag.api.errors import InvalidPath
 from rag.api.mcp_library_support import dump
 from rag.services.chunking_configs import ChunkingConfigNotFound, get_chunking_config
+from rag.services.chunking_routing import UnknownStrategySlugError
+from rag.services.circuit_breaker import get_circuit
+from rag.services.document_reindex import (
+    DocumentNotStoredError,
+    LatestContentLostError,
+    request_document_reindex,
+)
 from rag.services.hybrid_configs import get_hybrid_config
 from rag.services.jobs import JobNotFound, get_job, list_job_files, list_jobs
+from rag.services.push import normalize_path
 from rag.services.rerank_configs import get_rerank_config
 from rag.services.workspaces import resolve_owned_workspace_id
 
@@ -17,10 +26,14 @@ log = structlog.get_logger(__name__)
 _UNKNOWN_WS = (
     "Workspace '{ws}' introuvable. Appelle list_workspaces() pour les slugs accessibles."
 )
+_REINDEX_REFUSAL = (
+    "Accès refusé : réindexer un document exige une clé de niveau 'read_write' ou 'admin'."
+)
 
 
 def register_ops_tools(mcp: Any, ws_ctx: ContextVar[Any]) -> None:
-    """Outils MCP d'exploitation en LECTURE : jobs d'indexation + config de chunking.
+    """Outils MCP d'exploitation : jobs d'indexation, réindexation d'un document,
+    configurations effectives.
 
     Owner-scopés comme les autres outils : le workspace ciblé doit être partagé
     ou possédé par le principal de la requête (résolu via resolve_owned_workspace_id).
@@ -72,6 +85,73 @@ def register_ops_tools(mcp: Any, ws_ctx: ContextVar[Any]) -> None:
         except JobNotFound:
             return f"Job '{job_id}' introuvable dans le workspace '{workspace}'."
         return dump({"job": job, "files": files["files"], "files_total": files["total"]})
+
+    @mcp.tool()
+    async def reindex_document(workspace: str, path: str) -> str:
+        """Réindexe UN document dont l'index n'est pas à jour (ex. après une panne
+        du service d'embedding), sans avoir à renvoyer son contenu.
+
+        Repérer un document en retard : list_index_jobs (job 'error' portant son
+        `path`) ou index_status(workspace, path) (indexed_at trop ancien).
+
+        - workspace : slug du workspace (voir list_workspaces)
+        - path      : chemin exact du document, tel que rendu par list_index_jobs,
+          index_status ou rag_search
+
+        Repart de la dernière version REÇUE par le serveur, même si son
+        indexation avait échoué. Ne va pas la relire à la source : si le document
+        a changé depuis, il faut le pousser de nouveau. Ne concerne pas les
+        fichiers des sources git, repris par leur synchronisation.
+
+        Asynchrone. Sortie : JSON {job_id, outcome, suspended_until} —
+        outcome : queued (nouveau job) | restarted (job en attente relancé sans
+        délai) | already_running ; suspended_until : non null si l'indexation du
+        workspace est suspendue après des échecs, le job partira à cette heure.
+        Suivre avec get_index_job. Requiert une clé 'read_write' ou 'admin'.
+        """
+        ctx = ws_ctx.get()
+        if ctx.scope not in ("read_write", "admin"):
+            return _REINDEX_REFUSAL
+        # Import différé : mcp_standard importe ce module.
+        from rag.api.mcp_standard import _resolve_ws, _WorkspaceUnknownError
+
+        try:
+            ws = await _resolve_ws(ctx, workspace)
+        except _WorkspaceUnknownError:
+            return _UNKNOWN_WS.format(ws=workspace)
+        try:
+            norm_path = normalize_path(path)
+            ws_pool = await ctx.pool_registry.get_workspace_pool(ws.workspace_name, ws.rag_cnx)
+            request = await request_document_reindex(
+                ctx.config_pool,
+                ws_pool,
+                workspace_id=ws.workspace_id,
+                owner_id=ctx.owner_id,
+                path=norm_path,
+            )
+        except InvalidPath as exc:
+            return f"Chemin invalide : {exc}."
+        except DocumentNotStoredError:
+            return (
+                f"Aucun contenu conservé pour '{path}' dans '{workspace}'. Vérifie le chemin "
+                "exact ; un fichier de source git est repris par la synchronisation de sa source."
+            )
+        except LatestContentLostError as exc:
+            return (
+                f"Impossible de réindexer '{path}' : sa dernière version a échoué "
+                f"(job {exc.job_id} : {exc.error_message}) et son contenu n'a pas été conservé. "
+                "Le document doit être poussé de nouveau depuis sa source."
+            )
+        except UnknownStrategySlugError as exc:
+            return f"Impossible de réindexer '{path}' avec sa stratégie d'origine : {exc}"
+        circuit = await get_circuit(ctx.config_pool, workspace_id=ws.workspace_id)
+        return dump(
+            {
+                "job_id": str(request.job_id),
+                "outcome": request.outcome,
+                "suspended_until": circuit["open_until"] if circuit else None,
+            }
+        )
 
     @mcp.tool()
     async def get_chunking_configuration(workspace: str) -> str:

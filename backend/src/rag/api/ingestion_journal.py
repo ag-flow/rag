@@ -10,6 +10,7 @@ log = structlog.get_logger(__name__)
 
 _JOURNALED_METHODS = frozenset({"POST", "DELETE"})
 _JOURNALED_PATH = "/api/v1/index"
+_FILE_PATH = "/api/v1/index/file"
 _RETENTION_DAYS = 7
 
 _AUTH_REASONS = {
@@ -36,6 +37,8 @@ def _validation_fields(detail: Any) -> str:
 
 def rejection_reason(http_status: int, detail: Any) -> str:
     """Traduit (code HTTP, detail interne) en motif clair et lisible."""
+    if isinstance(detail, dict) and isinstance(detail.get("message"), str):
+        return str(detail["message"])
     if http_status == 401:
         if isinstance(detail, str) and detail in _AUTH_REASONS:
             return _AUTH_REASONS[detail]
@@ -55,7 +58,8 @@ def rejection_reason(http_status: int, detail: Any) -> str:
 
 
 class IngestionJournalMiddleware:
-    """Journalise les demandes d'ingestion REJETÉES (POST/DELETE /api/v1/index).
+    """Journalise les demandes d'ingestion REJETÉES : POST/DELETE /api/v1/index et
+    POST /api/v1/index/file.
 
     Les demandes acceptées (202) apparaissent déjà comme index_jobs ; ici on
     capture UNIFORMÉMENT tout rejet (401 clé/workspace, 422 corps, 404…), quelle
@@ -71,12 +75,15 @@ class IngestionJournalMiddleware:
         if (
             scope["type"] != "http"
             or scope.get("method") not in _JOURNALED_METHODS
-            or scope.get("path") != _JOURNALED_PATH
+            or scope.get("path") not in (_JOURNALED_PATH, _FILE_PATH)
         ):
             await self.app(scope, receive, send)
             return
 
-        req_body = await _drain_body(receive)
+        # Un fichier n'est jamais tamponné ici : ce serait le charger en entier avant
+        # l'authentification et la limite de taille. La route dépose sa cible.
+        is_file = scope.get("path") == _FILE_PATH
+        req_body = b"" if is_file else await _drain_body(receive)
         status = 200
         resp_body = b""
 
@@ -91,7 +98,7 @@ class IngestionJournalMiddleware:
                 resp_body += message.get("body", b"")
             await send(message)
 
-        await self.app(scope, replay, capture)
+        await self.app(scope, receive if is_file else replay, capture)
 
         if status >= 400:
             await self._record(scope, req_body, status, resp_body)
@@ -102,8 +109,11 @@ class IngestionJournalMiddleware:
         except Exception:  # pool non prêt (hors requête normale) — on n'ébruite pas
             return
 
-        workspace = _json_str(req_body, "workspace")
-        doc_path = _json_str(req_body, "path")
+        target = scope.get("state", {}).get("ingestion_target")
+        workspace, doc_path = target or (
+            _json_str(req_body, "workspace"),
+            _json_str(req_body, "path"),
+        )
         detail = None
         try:
             detail = json.loads(resp_body).get("detail")

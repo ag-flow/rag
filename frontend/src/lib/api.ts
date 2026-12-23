@@ -65,8 +65,8 @@ async function request<T>(url: string, init?: RequestInit, allowRefresh = true):
   });
 
   if (resp.status === 401 && allowRefresh && (await tryRefreshSession())) {
-    // Session rafraîchie : rejoue la requête UNE fois (body = string JSON,
-    // réutilisable sans clonage).
+    // Session rafraîchie : rejoue la requête UNE fois (body = string JSON
+    // ou FormData, réutilisables sans clonage).
     return request<T>(url, init, false);
   }
 
@@ -109,6 +109,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+
+  /** Le navigateur pose lui-même le Content-Type, avec sa frontière multipart. */
+  postForm: <T>(url: string, form: FormData): Promise<T> =>
+    request<T>(url, { method: "POST", body: form }),
 
   put: <T>(url: string, body: unknown): Promise<T> =>
     request<T>(url, {
