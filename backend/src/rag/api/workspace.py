@@ -110,7 +110,8 @@ def build_workspace_router() -> APIRouter:
         summary="Indexer un document",
         description="Pousse un document (workspace + path + contenu dans le corps) "
         "pour indexation (chunking + embeddings). Idempotent : contenu et indexeur "
-        "inchangés → job 'skipped'. Passer `force=true` pour ré-évaluer un "
+        "inchangés → job 'skipped', sans nouvel embedding ; `title` et `source_url` "
+        "sont tout de même mis à jour. Passer `force=true` pour ré-évaluer un "
         "document déjà poussé même à contenu identique (nouvelle stratégie de "
         "chunking ou modèle d'embedding). Une variable de gabarit non substituée est "
         "refusée en 422 `unresolved_template_variable`, avec le champ et les variables "

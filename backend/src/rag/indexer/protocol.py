@@ -72,6 +72,14 @@ class IndexerProtocol(Protocol):
         """
         ...
 
+    async def refresh_metadata(
+        self, *, workspace_id: UUID, path: str, title: str | None, source_url: str | None
+    ) -> None:
+        """Met à jour titre et lien d'un document déjà indexé, sans toucher à ses
+        vecteurs. Mêmes règles que `index_file` : `source_url` None conserve le
+        lien connu, `title` None efface le titre."""
+        ...
+
     async def delete_file(self, *, workspace_id: UUID, path: str) -> None:
         """Supprime tous les chunks pgvector d'un fichier + DELETE
         `indexed_documents` + son éventuel source stocké. Idempotent.

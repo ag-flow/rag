@@ -320,18 +320,25 @@ def _content_hash(content: str) -> str:
 
 
 async def _skip_unchanged(
-    config_pool: asyncpg.Pool, job: JobToProcess, document: DocumentPayload, content: str
+    config_pool: asyncpg.Pool,
+    indexer: IndexerProtocol,
+    job: JobToProcess,
+    document: DocumentPayload,
+    content: str,
 ) -> bool:
     """Clôt le job en `skipped` si le contenu ET l'indexeur sont inchangés.
 
     Un changement d'indexeur (provider/modèle) invalide les vecteurs stockés
     (espaces vectoriels incompatibles) : il faut ré-indexer (BUG-032). `force`
     (ré-évaluation explicite) court-circuite le dedup : stratégie ou modèle
-    changé, on re-chunke même à contenu identique."""
+    changé, on re-chunke même à contenu identique.
+
+    Titre et lien d'origine ne participent pas aux vecteurs : ils sont mis à jour
+    ici, sinon un document renommé ou déplacé garderait les anciens."""
     if document.force:
         return False
     existing = await config_pool.fetchrow(
-        "SELECT content_hash, indexer_used FROM indexed_documents "
+        "SELECT content_hash, indexer_used, title, source_url FROM indexed_documents "
         "WHERE workspace_id=$1 AND path=$2",
         job.workspace_id,
         document.path,
@@ -342,6 +349,17 @@ async def _skip_unchanged(
         or existing["indexer_used"] != job.indexer_used
     ):
         return False
+    source_url = document.source_url or existing["source_url"]
+    if (document.title, source_url) != (existing["title"], existing["source_url"]):
+        await indexer.refresh_metadata(
+            workspace_id=job.workspace_id,
+            path=document.path,
+            title=document.title,
+            source_url=source_url,
+        )
+        log.info(
+            "push_job.metadata_refreshed", job_id=str(job.job_id), workspace=job.workspace_name
+        )
     await _finish_job(config_pool, job, status="skipped", files_changed=0)
     return True
 
@@ -455,7 +473,7 @@ async def _execute_push_job(
         elif document.content is None:
             files_changed = await _finish_without_text(config_pool, indexer, job, document.path)
             final_status = "done"
-        elif await _skip_unchanged(config_pool, job, document, document.content):
+        elif await _skip_unchanged(config_pool, indexer, job, document, document.content):
             final_status = "skipped"
             files_skipped = 1
         else:

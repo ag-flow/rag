@@ -10,12 +10,14 @@ from uuid import UUID
 import asyncpg
 import structlog
 
+from rag.db.indexed_documents import update_document_metadata
 from rag.db.partial_vectors import db_delete_partial_vectors
 from rag.db.path_strategies import get_strategy
 from rag.db.pool import WorkspacePoolRegistry
 from rag.db.source_documents import (
     delete_source_document,
     list_source_documents,
+    update_source_metadata,
     upsert_source_document,
 )
 from rag.db.workspace_embeddings import delete_path, upsert_chunks
@@ -503,6 +505,25 @@ class RealIndexer:
                 title,
                 source_url,
             )
+
+    async def refresh_metadata(
+        self, *, workspace_id: UUID, path: str, title: str | None, source_url: str | None
+    ) -> None:
+        ctx = await self._load_workspace_context(workspace_id)
+        ws_pool = await self._pool_registry.get_workspace_pool(
+            ctx["workspace_name"], ctx["rag_cnx"]
+        )
+        # La copie du workspace d'abord : c'est la base config que le worker compare
+        # au push. Écrite en premier, elle masquerait l'échec de la seconde écriture,
+        # et une réindexation rétablirait l'ancien lien.
+        await update_source_metadata(ws_pool, path=path, title=title, source_url=source_url)
+        await update_document_metadata(
+            self._config_pool,
+            workspace_id=workspace_id,
+            path=path,
+            title=title,
+            source_url=source_url,
+        )
 
     async def delete_file(self, *, workspace_id: UUID, path: str) -> None:
         ctx = await self._load_workspace_context(workspace_id)

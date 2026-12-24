@@ -7,6 +7,7 @@ from uuid import UUID
 import asyncpg
 import structlog
 
+from rag.db.indexed_documents import update_document_metadata
 from rag.indexer.protocol import IndexOutcome, StoredSourceDocument
 
 log = structlog.get_logger(__name__)
@@ -70,6 +71,17 @@ class NoOpIndexer:
             content_len=len(content),
         )
         return IndexOutcome(chunks=1, strategy=None)
+
+    async def refresh_metadata(
+        self, *, workspace_id: UUID, path: str, title: str | None, source_url: str | None
+    ) -> None:
+        await update_document_metadata(
+            self._config_pool,
+            workspace_id=workspace_id,
+            path=path,
+            title=title,
+            source_url=source_url,
+        )
 
     async def delete_file(self, *, workspace_id: UUID, path: str) -> None:
         """DELETE indexed_documents. Idempotent (silencieux si absent)."""

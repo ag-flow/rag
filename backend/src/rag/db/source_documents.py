@@ -38,6 +38,18 @@ async def upsert_source_document(
     )
 
 
+async def update_source_metadata(
+    pool: asyncpg.Pool, *, path: str, title: str | None, source_url: str | None
+) -> None:
+    await pool.execute(
+        "UPDATE source_documents SET title = $2, source_url = COALESCE($3, source_url) "
+        "WHERE path = $1",
+        path,
+        title,
+        source_url,
+    )
+
+
 async def delete_source_document(pool: asyncpg.Pool, path: str) -> None:
     await pool.execute("DELETE FROM source_documents WHERE path = $1", path)
 
