@@ -35,10 +35,29 @@ def _validation_fields(detail: Any) -> str:
     return ", ".join(dict.fromkeys(names))
 
 
+def _unresolved_variable_reason(detail: dict[str, Any]) -> str:
+    field = {"path": "chemin", "title": "titre"}.get(detail["field"], detail["field"])
+    return f"Variable non remplacée dans le {field} : {', '.join(detail['variables'])}"
+
+
+def _error_detail(resp_body: bytes) -> Any:
+    """Détail d'une réponse d'erreur, sous ses deux formes : `{"detail": …}`
+    (FastAPI) ou le corps entier d'une `AdminError` (`{"error": code, …}`)."""
+    try:
+        body = json.loads(resp_body)
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    return body if "error" in body else body.get("detail")
+
+
 def rejection_reason(http_status: int, detail: Any) -> str:
     """Traduit (code HTTP, detail interne) en motif clair et lisible."""
     if isinstance(detail, dict) and isinstance(detail.get("message"), str):
         return str(detail["message"])
+    if isinstance(detail, dict) and detail.get("error") == "unresolved_template_variable":
+        return _unresolved_variable_reason(detail)
     if http_status == 401:
         if isinstance(detail, str) and detail in _AUTH_REASONS:
             return _AUTH_REASONS[detail]
@@ -114,12 +133,7 @@ class IngestionJournalMiddleware:
             _json_str(req_body, "workspace"),
             _json_str(req_body, "path"),
         )
-        detail = None
-        try:
-            detail = json.loads(resp_body).get("detail")
-        except Exception:
-            detail = None
-        reason = rejection_reason(status, detail)
+        reason = rejection_reason(status, _error_detail(resp_body))
 
         try:
             await pool.execute(

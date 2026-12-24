@@ -14,6 +14,8 @@ _BAD_SEGMENT = re.compile(r"(^|/)\.\.(/|$)")
 # des identifiants (pointés ou non) entre accolades : une accolade isolée ou un
 # objet JSON ne correspond pas.
 _UNRESOLVED_PLACEHOLDER = re.compile(r"\{[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\}")
+# Racine des variables de l'automate docflow : jamais un paramètre de route.
+_EVENT_PLACEHOLDER_PREFIX = "{event."
 
 
 def normalize_path(raw: str) -> str:
@@ -34,6 +36,21 @@ def normalize_path(raw: str) -> str:
     return p
 
 
+def _title_placeholders(title: str) -> list[str]:
+    """Variables non substituées d'un titre, vide si les accolades sont du texte.
+
+    Un titre cite légitimement une route (`/health/{role}`) : `{role}` seul ne
+    prouve rien. On n'accuse l'émetteur que devant une variable `{event.…}` ou un
+    titre réduit à une variable — quitte à laisser passer un `{title}` noyé dans
+    du texte, moins grave que refuser un document valide.
+    """
+    variables = _UNRESOLVED_PLACEHOLDER.findall(title)
+    from_event = any(v.startswith(_EVENT_PLACEHOLDER_PREFIX) for v in variables)
+    if from_event or _UNRESOLVED_PLACEHOLDER.fullmatch(title.strip()):
+        return variables
+    return []
+
+
 def reject_unresolved_placeholders(*, workspace: str, path: str, title: str | None) -> None:
     """Refuse un push dont le path ou le titre porte une variable de gabarit
     non substituée par l'émetteur.
@@ -45,10 +62,11 @@ def reject_unresolved_placeholders(*, workspace: str, path: str, title: str | No
     contrôlé, volontairement : une doc peut légitimement citer `{title}`. Le
     DELETE n'appelle pas cette garde, pour pouvoir purger les paths pollués.
     """
-    for field, value in (("path", path), ("title", title)):
-        if value is None:
-            continue
-        variables = _UNRESOLVED_PLACEHOLDER.findall(value)
+    found = {
+        "path": _UNRESOLVED_PLACEHOLDER.findall(path),
+        "title": _title_placeholders(title or ""),
+    }
+    for field, variables in found.items():
         if variables:
             log.warning(
                 "push.rejected_unresolved_template_variable",

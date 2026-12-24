@@ -112,9 +112,10 @@ def build_workspace_router() -> APIRouter:
         "pour indexation (chunking + embeddings). Idempotent : contenu et indexeur "
         "inchangés → job 'skipped'. Passer `force=true` pour ré-évaluer un "
         "document déjà poussé même à contenu identique (nouvelle stratégie de "
-        "chunking ou modèle d'embedding). Un `path` ou un `title` portant une "
-        "variable de gabarit non substituée (`{event.blockSlug}`…) est refusé en "
-        "422 `unresolved_template_variable`, avec le champ et les variables en cause.",
+        "chunking ou modèle d'embedding). Une variable de gabarit non substituée est "
+        "refusée en 422 `unresolved_template_variable`, avec le champ et les variables "
+        "en cause : toute `{variable}` dans `path` ; dans `title`, seulement `{event.…}` "
+        "ou un titre réduit à une variable (`/health/{role}` y est donc accepté).",
     )
     async def push_index(
         payload: PushRequest,

@@ -31,6 +31,33 @@ def test_reject_title_with_placeholder_lists_every_variable() -> None:
     assert exc.value.variables == ["{event.functionalTypeSlug}", "{title}"]
 
 
+def test_reject_title_reduced_to_a_placeholder() -> None:
+    with pytest.raises(UnresolvedTemplateVariable) as exc:
+        reject_unresolved_placeholders(workspace="ws", path="docs/a.md", title=" {title} ")
+    assert exc.value.field == "title"
+    assert exc.value.variables == ["{title}"]
+
+
+def test_reject_path_with_plain_placeholder_even_beside_text() -> None:
+    """La tolérance accordée aux titres ne s'étend pas aux chemins."""
+    with pytest.raises(UnresolvedTemplateVariable) as exc:
+        reject_unresolved_placeholders(workspace="ws", path="docs/health-{role}.md", title=None)
+    assert exc.value.field == "path"
+    assert exc.value.variables == ["{role}"]
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "ADR — Une sonde de santé par rôle de processus : /health/{role}",
+        "GET /users/{user.id}/events",
+        "Route /{workspace}/{path}",
+    ],
+)
+def test_accept_title_quoting_a_route_parameter(title: str) -> None:
+    reject_unresolved_placeholders(workspace="ws", path="docs/a.md", title=title)
+
+
 @pytest.mark.parametrize(
     ("path", "title"),
     [

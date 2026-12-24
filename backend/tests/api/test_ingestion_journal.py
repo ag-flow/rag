@@ -26,6 +26,7 @@ def test_rejection_reason_mapping() -> None:
     assert rejection_reason(404, "autre") == "Ressource introuvable"
     assert "Corps invalide" in rejection_reason(422, [{"loc": ["body", "content"], "msg": "x"}])
     assert rejection_reason(413, None) == "Contenu trop volumineux"
+    assert rejection_reason(422, {"error": "autre"}) == "Corps de requête invalide"
 
 
 def _key(client: TestClient, admin_headers: dict[str, str], name: str) -> str:
@@ -76,6 +77,31 @@ def test_rejected_index_is_journaled(
     assert rej["source"] == "rest_api"
     assert rej["path"] == "a.md"
     assert rej["error_message"] == "Workspace inconnu (à créer avant de pousser)"
+
+
+def test_unresolved_variable_rejection_names_field_and_variables_in_push_activity(
+    admin_client: TestClient,
+    admin_headers: dict[str, str],
+    cleanup_ws_dbs_api: None,
+) -> None:
+    key = _key(admin_client, admin_headers, "ws_journal_tpl")
+    r = admin_client.post(
+        "/api/v1/index",
+        headers={"Authorization": f"Bearer {key}"},
+        json={
+            "workspace": "ws_journal_tpl",
+            "path": "a.md",
+            "title": "[{event.typeSlug}] - {title}",
+            "content": "x",
+        },
+    )
+    assert r.status_code == 422
+
+    jobs = admin_client.get("/api/admin/jobs?workspace=ws_journal_tpl", headers=admin_headers)
+    rejected = [j for j in jobs.json() if j["status"] == "rejected"]
+    assert [j["error_message"] for j in rejected] == [
+        "Variable non remplacée dans le titre : {event.typeSlug}, {title}"
+    ]
 
 
 def test_anonymous_rejection_does_not_break_jobs_list(
