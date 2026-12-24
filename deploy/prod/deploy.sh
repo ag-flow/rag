@@ -92,6 +92,22 @@ for file in "${CONFIG_FILES[@]}"; do
     info "Téléchargé : $file"
 done
 
+# Partagé avec dev-deploy.sh, donc hors de REMOTE_DIR.
+COLLATION_REPAIR="${DEPLOY_DIR}/pg-collation-repair.sh"
+curl -fsSL "${REPO_RAW}/scripts/pg-collation-repair.sh" -o "$COLLATION_REPAIR"
+info "Téléchargé : pg-collation-repair.sh"
+
+# Démarre la stack en réalignant d'abord les règles de tri de Postgres : le
+# backend est arrêté le temps de reconstruire les index de texte (REINDEX
+# verrouille, et une écriture concurrente passerait par un index encore faux).
+start_stack() {
+    local compose_file="$1"
+    docker compose -f "$compose_file" stop backend
+    docker compose -f "$compose_file" up -d --wait --wait-timeout 120 postgres
+    bash "$COLLATION_REPAIR" "$compose_file"
+    docker compose -f "$compose_file" up -d
+}
+
 # ─── Initialisation du .env ───────────────────────────────────────────────────
 
 section "Initialisation de la configuration..."
@@ -150,7 +166,7 @@ if [ -n "$GHCR_TOKEN" ]; then
     section "Téléchargement des images GHCR..."
     cd "$DEPLOY_DIR"
     docker compose pull
-    docker compose up -d
+    start_stack docker-compose.yml
     info "Stack démarrée (mode pull)."
     COMPOSE_CMD="docker compose"
 
@@ -174,7 +190,7 @@ else
     info "Images buildées."
 
     section "Démarrage de la stack..."
-    docker compose -f docker-compose.build.yml up -d
+    start_stack docker-compose.build.yml
     info "Stack démarrée (mode build)."
     COMPOSE_CMD="docker compose -f docker-compose.build.yml"
 fi

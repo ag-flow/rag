@@ -22,7 +22,10 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        # Version figée : le tag flottant `pg16` a changé de système (glibc) sous les
+        # bases existantes, et Postgres a refusé d'en créer de nouvelles. La faire
+        # évoluer aux quatre endroits ensemble (3 composes + workflow de tests).
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
         env:
           POSTGRES_USER: rag_test
           POSTGRES_PASSWORD: rag_test_ci

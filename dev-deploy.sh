@@ -9,7 +9,8 @@
 #   3. Build les images locales (backend ; frontend skippé tant que M5 pas commencé)
 #   4. Down de la stack (avec -v si --reset), puis choix du port HTTP de l'IHM :
 #      premier libre à partir de RAG_HTTP_PORT (défaut 80), mémorisé dans .env
-#   5. Pull images registry (postgres + caddy + pgweb + alloy) + up -d
+#   5. Pull images registry (postgres + caddy + pgweb + alloy), démarrage de
+#      Postgres seul + réalignement de ses règles de tri, puis up -d complet
 #      puis purge du cache Docker, au plus une fois par semaine (non bloquante)
 #   Final : attend que /health réponde et affiche /version (timeout 60s)
 #
@@ -360,6 +361,11 @@ echo "      Démarrage de la stack..."
 # si jamais on est hors d'un repo git (cas du clone fraîchement créé plus haut,
 # qui a forcément un .git, mais on garde le filet).
 export GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+# Postgres d'abord, seul : ses règles de tri se réalignent avant que le backend
+# n'écrive (cf. scripts/pg-collation-repair.sh). Un échec arrête le déploiement :
+# servir avec des index de texte faux est pire que ne pas servir.
+docker compose -f "$COMPOSE_FILE" up -d --pull never --wait --wait-timeout 120 postgres
+bash scripts/pg-collation-repair.sh "$COMPOSE_FILE"
 docker compose -f "$COMPOSE_FILE" up -d --remove-orphans --pull never
 
 # ─── Purge hebdomadaire du cache Docker (non bloquante) ─────────────────────

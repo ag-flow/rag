@@ -29,6 +29,10 @@ Spécificité ragflow : les migrations (base de config et bases de workspace) so
 **lifespan du backend** avant qu'il ne serve ; un schéma en échec empêche donc `/health` de
 répondre. Les étapes 7 et 8 se vérifient par le contrôle de santé et les logs de démarrage.
 
+L'image Postgres est **figée par digest** (3 composes + `tests.yml`, à faire évoluer ensemble).
+Postgres démarre seul avant le reste de la stack, et `scripts/pg-collation-repair.sh` reconstruit
+les index de texte si les règles de tri du système ont changé.
+
 ## ⚠ Écarts constatés au 2026-09-26 (à traiter en tickets, pas au passage)
 
 `dev-deploy.sh` ne couvre pas encore : l'étape 0 (ni SIGHUP ignoré, ni fichier de journal),
