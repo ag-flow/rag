@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 from starlette.datastructures import UploadFile
 from starlette.types import Message
 
+from rag.api.rejection_log import log_rejection
 from rag.extraction import errors as err
 from rag.schemas.file_ingestion import FileOptions
 from rag.schemas.workspace import PushAsyncResponse
@@ -106,6 +107,7 @@ async def enqueue_file(
         log.warning("file_ingestion.rejected", workspace=workspace, code=exc.code)
         raise to_http_error(exc) from exc
     except UnknownStrategySlugError as exc:
+        log_rejection(request, 422, ["chunking_strategy: unknown_chunking_strategy"])
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             {"error": "unknown_chunking_strategy", "message": str(exc)},

@@ -14,6 +14,7 @@ from rag.api.file_upload import (
     multipart_openapi,
     read_upload,
 )
+from rag.api.rejection_log import log_rejection
 from rag.auth.workspace_auth import (
     OwnerAuthContext,
     require_apikey_owner,
@@ -31,7 +32,7 @@ from rag.services.push import normalize_path, reject_unresolved_placeholders
 
 
 async def _resolve_strategy_id(
-    pool: asyncpg.Pool, owner_id: str, slug: str | None
+    request: Request, pool: asyncpg.Pool, owner_id: str, slug: str | None
 ) -> UUID | None:
     """Résout un slug de stratégie dans la bibliothèque du caller (mode service,
     spec chunking §5). Introuvable → 422 explicite, pas de repli sur l'extension."""
@@ -40,6 +41,7 @@ async def _resolve_strategy_id(
     try:
         record = await resolve_caller_strategy(pool, owner_id=owner_id, slug=slug)
     except UnknownStrategySlugError as exc:
+        log_rejection(request, 422, ["strategy: unknown_chunking_strategy"])
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     return record.id
 
@@ -133,7 +135,7 @@ def build_workspace_router() -> APIRouter:
         correlation_id = str(_uuid_mod.uuid4())
         pool: asyncpg.Pool = request.app.state.pools.config_pool
 
-        strategy_id = await _resolve_strategy_id(pool, auth.owner_id, payload.strategy)
+        strategy_id = await _resolve_strategy_id(request, pool, auth.owner_id, payload.strategy)
         # `force` distingue la ré-évaluation dans l'historique des jobs, tout en
         # passant par la même machinerie (l'exécuteur route les deux pareil).
         job_id = await _enqueue_push(

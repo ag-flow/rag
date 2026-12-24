@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from rag.api.rejection_log import log_rejection, validation_reasons
+
 
 class AdminError(Exception):
     """Base des exceptions métier de l'API admin.
@@ -548,7 +550,11 @@ class HarpocrateUnreachableForApikey(AdminError):
 def register_error_handlers(app: FastAPI) -> None:
     """Enregistre les handlers d'exceptions JSON globaux."""
 
-    async def _admin_handler(_request: Request, exc: AdminError) -> JSONResponse:
+    async def _admin_handler(request: Request, exc: AdminError) -> JSONResponse:
+        # `reason` est un code fixe, jamais le chemin reçu. Les autres AdminError ne
+        # passent pas ici : leur payload peut citer une valeur de l'appelant.
+        if isinstance(exc, InvalidPath):
+            log_rejection(request, exc.http_status, [f"path: {exc.reason}"])
         return JSONResponse(status_code=exc.http_status, content=exc.to_payload())
 
     app.add_exception_handler(AdminError, _admin_handler)  # type: ignore[arg-type]
@@ -559,11 +565,12 @@ def register_error_handlers(app: FastAPI) -> None:
     # ce remap aligne la réponse HTTP sur la sémantique RFC 7231 §6.5.11.
     from fastapi.exceptions import RequestValidationError
 
-    async def _validation_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = exc.errors()
         for err in errors:
             msg = str(err.get("msg") or "")
             if "content_too_large" in msg:
+                log_rejection(request, ContentTooLarge.http_status, validation_reasons([err]))
                 return JSONResponse(
                     status_code=413,
                     content=ContentTooLarge().to_payload(),
@@ -574,6 +581,7 @@ def register_error_handlers(app: FastAPI) -> None:
             ctx = err.get("ctx")
             if ctx and "error" in ctx and not isinstance(ctx["error"], str):
                 ctx["error"] = str(ctx["error"])
+        log_rejection(request, 422, validation_reasons(errors))
         return JSONResponse(status_code=422, content={"detail": errors})
 
     app.add_exception_handler(RequestValidationError, _validation_handler)  # type: ignore[arg-type]

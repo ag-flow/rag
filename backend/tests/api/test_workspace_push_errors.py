@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 
 def _make_user_key(client, admin_headers: dict[str, str], ws_id: str, name: str) -> str:
@@ -151,3 +152,20 @@ def test_delete_accepts_polluted_path_so_it_can_be_purged(
         json={"workspace": "ws_e_tpl_del", "path": "docflow/{event.blockSlug}/0111"},
     )
     assert r.status_code == 202, r.text
+
+
+def test_push_unknown_strategy_returns_422_and_logs_reason(
+    admin_client: TestClient,
+    admin_headers: dict[str, str],
+    cleanup_ws_dbs_api: None,
+) -> None:
+    api_key = _make_ws(admin_client, admin_headers, "ws_e_s")
+    with capture_logs() as logs:
+        r = admin_client.post(
+            "/api/v1/index",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"workspace": "ws_e_s", "path": "x.md", "content": "y", "strategy": "absente"},
+        )
+    assert r.status_code == 422
+    rejected = [e["reasons"] for e in logs if e["event"] == "request.rejected"]
+    assert rejected == [["strategy: unknown_chunking_strategy"]]
